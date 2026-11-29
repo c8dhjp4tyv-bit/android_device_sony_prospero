@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Copyright (C) 2024 The Android Open Source Project
+    SPDX-License-Identifier: Apache-2.0
+    Adapted from the Cuttlefish primary audio policy for Prospero.
+-->
+<module name="primary" halVersion="3.0">
+    <attachedDevices>
+        <item>HDMI PCM</item>
+        <item>Built-In Mic</item>
+        <item>Telephony Tx</item>
+        <item>Telephony Rx</item>
+        <item>FM Tuner</item>
+    </attachedDevices>
+    <defaultOutputDevice>HDMI PCM</defaultOutputDevice>
+    <mixPorts>
+        <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
+        <mixPort name="primary input" role="sink">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="8000 11025 16000 32000 44100 48000"
+                     channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO"/>
+        </mixPort>
+        <mixPort name="telephony_tx" role="source">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="8000 11025 16000 32000 44100 48000"
+                     channelMasks="AUDIO_CHANNEL_OUT_MONO AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
+        <mixPort name="telephony_rx" role="sink">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="8000 11025 16000 32000 44100 48000"
+                     channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO"/>
+        </mixPort>
+        <mixPort name="fm_tuner" role="sink">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="8000 11025 16000 32000 44100 48000"
+                     channelMasks="AUDIO_CHANNEL_IN_MONO AUDIO_CHANNEL_IN_STEREO"/>
+        </mixPort>
+    </mixPorts>
+    <devicePorts>
+        <!-- The reference AIDL HAL treats HDMI types as external/hotplug only.
+             Keep an attached primary sink and give it the HDMI ALSA address. -->
+        <devicePort tagName="HDMI PCM" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink"
+                    address="CARD_0_DEV_3">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </devicePort>
+        <devicePort tagName="Telephony Tx" type="AUDIO_DEVICE_OUT_TELEPHONY_TX" role="sink">
+            <gains>
+                <gain mode="AUDIO_GAIN_MODE_JOINT" minValueMB="-8800" maxValueMB="4000"
+                      defaultValueMB="0" stepValueMB="100" useForVolume="false"/>
+            </gains>
+        </devicePort>
+        <devicePort tagName="Built-In Mic" type="AUDIO_DEVICE_IN_BUILTIN_MIC" role="source"
+                    address="bottom"/>
+        <devicePort tagName="Telephony Rx" type="AUDIO_DEVICE_IN_TELEPHONY_RX" role="source"/>
+        <devicePort tagName="FM Tuner" type="AUDIO_DEVICE_IN_FM_TUNER" role="source"/>
+    </devicePorts>
+    <routes>
+        <route type="mix" sink="HDMI PCM" sources="primary output"/>
+        <route type="mix" sink="primary input" sources="Built-In Mic"/>
+        <route type="mix" sink="telephony_rx" sources="Telephony Rx"/>
+        <route type="mix" sink="Telephony Tx" sources="telephony_tx"/>
+        <route type="mix" sink="fm_tuner" sources="FM Tuner"/>
+    </routes>
+</module>

@@ -19,13 +19,13 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/ps5-tv-features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ps5-tv-features.xml \
     $(LOCAL_PATH)/display/ps5-display-config.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/displayconfig/default.xml
 
-# The reference AIDL audio service derives its module instances from this policy.
-# Use its reference routes for bring-up; PS5 HDMI audio needs a hardware backend.
+# Keep the reference AIDL audio modules, with a Prospero-specific primary route
+# to the built-in HDMI PCM exposed by the PS5 kernel.
 PS5_AUDIO_REFERENCE := device/google/cuttlefish/shared/config/audio/policy
 PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
 PRODUCT_COPY_FILES += \
     $(PS5_AUDIO_REFERENCE)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
-    $(PS5_AUDIO_REFERENCE)/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
     $(PS5_AUDIO_COMMON)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
     $(PS5_AUDIO_COMMON)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
     $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
