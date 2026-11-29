@@ -1,0 +1,10 @@
+# GPU: cyan_skillfish2 (linux-firmware), Wi-Fi/BT: NXP dump from the console
+vendor/firmware/amdgpu/cyan_skillfish2_ce.bin
+vendor/firmware/amdgpu/cyan_skillfish2_me.bin
+vendor/firmware/amdgpu/cyan_skillfish2_mec.bin
+vendor/firmware/amdgpu/cyan_skillfish2_mec2.bin
+vendor/firmware/amdgpu/cyan_skillfish2_pfp.bin
+vendor/firmware/amdgpu/cyan_skillfish2_rlc.bin
+vendor/firmware/amdgpu/cyan_skillfish2_sdma.bin
+vendor/firmware/amdgpu/cyan_skillfish2_sdma1.bin
+vendor/firmware/nxp/pcieuartiw620_combo_v1.bin

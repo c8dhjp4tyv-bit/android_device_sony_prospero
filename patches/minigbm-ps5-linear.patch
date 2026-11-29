@@ -1,0 +1,54 @@
+--- a/Android.bp
++++ b/Android.bp
+@@ -108,6 +108,9 @@
+         "mt8188": mediatek_cflags + ["-DMTK_MT8188G"],
+         "mt8196": mediatek_cflags + ["-DMTK_MT8196"],
+         default: [],
++    }) + select(soong_config_variable("minigbm", "ps5_linear_drm"), {
++        true: ["-DDRV_PS5_LINEAR_DRM"],
++        default: [],
+     }),
+ 
+     product_variables: {
+--- a/drv.c
++++ b/drv.c
+@@ -58,6 +58,10 @@
+ extern const struct backend backend_virtgpu;
+ extern const struct backend backend_udl;
+ extern const struct backend backend_vkms;
++#ifdef DRV_PS5_LINEAR_DRM
++extern const struct backend backend_amdgpu_linear;
++extern const struct backend backend_bochs;
++#endif
+ 
+ extern const struct backend backend_mock;
+ 
+@@ -80,7 +84,11 @@
+ 	&backend_evdi,	    &backend_komeda,	&backend_marvell, &backend_mediatek,
+ 	&backend_meson,	    &backend_nouveau,	&backend_radeon,  &backend_rockchip,
+ 	&backend_sun4i_drm, &backend_synaptics, &backend_udl,	  &backend_virtgpu,
+-	&backend_vkms,	    &backend_mock
++	&backend_vkms,
++#ifdef DRV_PS5_LINEAR_DRM
++	&backend_amdgpu_linear, &backend_bochs,
++#endif
++	&backend_mock
+ };
+ 
+ void drv_preload(bool load)
+--- a/dumb_driver.c
++++ b/dumb_driver.c
+@@ -76,6 +76,13 @@
+ INIT_DUMB_DRIVER(udl)
+ INIT_DUMB_DRIVER(vkms)
+ 
++#ifdef DRV_PS5_LINEAR_DRM
++/* Linear CPU-mappable buffers for the PS5 software renderer. */
++INIT_DUMB_DRIVER_WITH_NAME(amdgpu_linear, "amdgpu")
++/* Exercise the same allocation path on the QEMU Bochs display. */
++INIT_DUMB_DRIVER_WITH_NAME(bochs, "bochs-drm")
++#endif
++
+ #ifndef DRV_ROCKCHIP
+ INIT_DUMB_DRIVER(rockchip)
+ #endif

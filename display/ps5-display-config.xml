@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<displayConfiguration>
+    <densityMapping>
+        <!-- Keep roughly the same UI proportions across output resolutions. -->
+        <density>
+            <width>720</width>
+            <height>480</height>
+            <density>90</density>
+        </density>
+        <density>
+            <width>1280</width>
+            <height>720</height>
+            <density>150</density>
+        </density>
+        <density>
+            <width>1920</width>
+            <height>1080</height>
+            <density>225</density>
+        </density>
+        <density>
+            <width>2560</width>
+            <height>1440</height>
+            <density>300</density>
+        </density>
+        <density>
+            <width>3840</width>
+            <height>2160</height>
+            <density>450</density>
+        </density>
+    </densityMapping>
+</displayConfiguration>

@@ -1,0 +1,3 @@
+<manifest version="1.0" type="device" target-level="202604">
+    <!-- HALs are declared by their packages (minigbm fragments, hwcomposer and audio APEXes). -->
+</manifest>

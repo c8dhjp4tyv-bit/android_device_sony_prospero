@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <feature name="android.hardware.type.television" />
+    <feature name="android.hardware.ethernet" />
+    <feature name="android.software.app_widgets" />
+    <feature name="android.software.leanback" />
+    <feature name="android.software.leanback_only" />
+    <unavailable-feature name="android.hardware.touchscreen" />
+    <unavailable-feature name="android.hardware.touchscreen.multitouch" />
+    <unavailable-feature name="android.hardware.touchscreen.multitouch.distinct" />
+    <unavailable-feature name="android.hardware.touchscreen.multitouch.jazzhand" />
+</permissions>

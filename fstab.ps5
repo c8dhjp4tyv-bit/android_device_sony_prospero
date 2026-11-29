@@ -1,0 +1,3 @@
+# <src>            <mnt_point> <type> <mnt_flags and options>        <fs_mgr_flags>
+# system/vendor/product/system_ext are loop-mounted by the PS5 stage0 initramfs.
+/dev/block/sda3    /data       ext4   noatime,nosuid,nodev,barrier=1  wait

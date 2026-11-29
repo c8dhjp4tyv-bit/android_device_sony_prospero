@@ -1,0 +1,2 @@
+/vendor/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm    u:object_r:hal_graphics_allocator_default_exec:s0
+/(vendor|system/vendor)/lib64/hw/vulkan\.radv\.so u:object_r:same_process_hal_file:s0

@@ -1,0 +1,71 @@
+LOCAL_PATH := device/sony/prospero
+$(call inherit-product-if-exists, vendor/sony/prospero/prospero-vendor.mk)
+$(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
+# Use the same ART heap profile as the AOSP Cuttlefish TV product.
+$(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
+
+# ANGLE/SwiftShader need CPU-mappable linear scanout buffers on PS5.
+$(call soong_config_set_bool,minigbm,ps5_linear_drm,true)
+
+PRODUCT_PACKAGES += \
+    com.android.hardware.graphics.composer.drm_hwcomposer \
+    android.hardware.graphics.allocator-service.minigbm \
+    mapper.minigbm \
+    com.android.hardware.audio \
+    Ps5DisplayOverlay \
+    TvProvider
+
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/ps5-tv-features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ps5-tv-features.xml \
+    $(LOCAL_PATH)/display/ps5-display-config.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/displayconfig/default.xml
+
+# The reference AIDL audio service derives its module instances from this policy.
+# Use its reference routes for bring-up; PS5 HDMI audio needs a hardware backend.
+PS5_AUDIO_REFERENCE := device/google/cuttlefish/shared/config/audio/policy
+PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
+PRODUCT_COPY_FILES += \
+    $(PS5_AUDIO_REFERENCE)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
+    $(PS5_AUDIO_REFERENCE)/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
+    $(PS5_AUDIO_COMMON)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
+    $(PS5_AUDIO_COMMON)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
+    $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
+    $(PS5_AUDIO_COMMON)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml
+
+# Software HALs so that system_server can start without a TEE or vendor hardware
+PRODUCT_PACKAGES += \
+    android.hardware.security.keymint-service \
+    android.hardware.health-service.example \
+    android.hardware.lights-service.example \
+    android.hardware.usb-service.example \
+    com.android.hardware.gatekeeper.nonsecure \
+    com.android.hardware.power \
+    com.android.hardware.thermal \
+    com.android.hardware.vibrator
+
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
+    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5
+
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.hardware.gralloc=minigbm \
+    ro.hardware.hwcomposer=drm
+
+# GLES via ANGLE on Vulkan. Vulkan driver: RADV (vulkan.radv, built from external/mesa3d with the ps5radv
+# Soong modules); SwiftShader (vulkan.pastel) stays installed as a fallback (set ro.hardware.vulkan=pastel).
+PRODUCT_PACKAGES += \
+    libEGL_angle \
+    libGLESv1_CM_angle \
+    libGLESv2_angle \
+    vulkan.pastel \
+    vulkan.radv
+
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.hardware.egl=angle \
+    ro.hardware.vulkan=radv \
+    ro.opengles.version=196610
+
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.sf.lcd_density=213
+
+# The first-boot capex decompression takes ~20 minutes on the USB HDD: ship plain APEXes
+PRODUCT_COMPRESSED_APEX := false
