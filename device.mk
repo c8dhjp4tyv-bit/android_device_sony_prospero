@@ -31,6 +31,9 @@ PRODUCT_COPY_FILES += \
     $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
     $(PS5_AUDIO_COMMON)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml
 
+# The software Codec2 store registers over AIDL; HIDL discovery is unavailable.
+PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=aidl
+
 # Software HALs so that system_server can start without a TEE or vendor hardware
 PRODUCT_PACKAGES += \
     android.hardware.security.keymint-service \
