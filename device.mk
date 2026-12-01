@@ -11,6 +11,7 @@ PRODUCT_PACKAGES += \
     com.android.hardware.graphics.composer.drm_hwcomposer \
     android.hardware.graphics.allocator-service.minigbm \
     mapper.minigbm \
+    gralloc.minigbm \
     com.android.hardware.audio \
     Ps5DisplayOverlay \
     TvProvider
@@ -47,6 +48,7 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
+    $(LOCAL_PATH)/init.prospero.memfd.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.prospero.memfd.rc \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5
 
 PRODUCT_PROPERTY_OVERRIDES += \
