@@ -1,0 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# The Linux HCI HAL opens /dev/rfkill to unblock the controller.
+type rfkill_device, dev_type;
+allow hal_bluetooth_default rfkill_device:chr_file rw_file_perms;

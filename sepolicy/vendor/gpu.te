@@ -1,4 +1,14 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # Display and render nodes are labeled gpu_device (file_contexts); the
 # graphics HALs and the compositor need access to them.
 allow { hal_graphics_allocator_default hal_graphics_composer_default } gpu_device:chr_file rw_file_perms;
 allow { hal_graphics_allocator_default hal_graphics_composer_default } gpu_device:dir r_dir_perms;
+# drm_hwcomposer listens for DRM hotplug uevents.
+allow hal_graphics_composer_default self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+# drm_hwcomposer allocates scanout buffers through the allocator HAL.
+hal_client_domain(hal_graphics_composer_default, hal_graphics_allocator)
+r_dir_file(hal_graphics_composer_default, sysfs_gpu)

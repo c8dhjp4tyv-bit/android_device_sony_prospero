@@ -1,5 +1,12 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # Codec2 and audio FMQ buffers are memfds here (no ashmem). Stock rules cover
 # apps and a few servers; allow the remaining cross-domain users.
 allow system_server audioserver_tmpfs:file { getattr map read write };
 allow audioserver system_server_tmpfs:file { getattr map read write };
 allow { system_server audioserver mediaswcodec hal_power_default hal_audio_default } tmpfs:file { getattr map read write };
+allow mediaswcodec system_server_tmpfs:file { getattr map read write };
+allow mediacodec appdomain_tmpfs:file { getattr map read write };

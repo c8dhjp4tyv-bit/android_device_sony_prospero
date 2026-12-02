@@ -1,3 +1,9 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # Registered by the stock gatekeeper HAL. Only keymint may add the sharedsecret
 # type, so give this instance gatekeeper's own service type.
 android.hardware.security.sharedsecret.ISharedSecret/gatekeeper u:object_r:hal_gatekeeper_service:s0
+mapper/minigbm u:object_r:hal_graphics_mapper_service:s0
