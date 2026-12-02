@@ -1,3 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # Runtime configuration and sockets for the vendor AIDL Wi-Fi supplicant.
 on post-fs-data
     mkdir /data/vendor/wifi 0771 wifi wifi

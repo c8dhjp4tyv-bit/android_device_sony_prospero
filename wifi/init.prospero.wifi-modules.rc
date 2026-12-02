@@ -1,3 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # Install only with the matching kernel and module bundle. Keep the bundle
 # outside ueventd's module directories to avoid a probe before boot completes.
 on property:sys.boot_completed=1

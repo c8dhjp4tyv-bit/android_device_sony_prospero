@@ -1,2 +1,7 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # The stock Linux HCI HAL unblocks the controller on open and blocks it on close.
 /dev/rfkill    0660    root    bluetooth

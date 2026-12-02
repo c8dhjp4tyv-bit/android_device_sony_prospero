@@ -1,43 +1,58 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 DEVICE_PATH := device/sony/prospero
 
+## Architecture
 TARGET_ARCH := x86_64
 TARGET_ARCH_VARIANT := x86_64
 TARGET_CPU_ABI := x86_64
 TARGET_CPU_VARIANT := generic
 TARGET_IS_64_BIT := true
 
-# The PS5 loader boots a raw bzImage + initrd.img + cmdline.txt from a USB disk.
-# There is no boot.img / bootloader; the kernel comes from the ACK android17-6.18 tree.
-TARGET_NO_BOOTLOADER := true
-TARGET_NO_KERNEL := true
-BOARD_KERNEL_CMDLINE := console=tty0 mitigations=off idle=halt preempt=full
+## Bluetooth
+BOARD_HAVE_BLUETOOTH := true
 
-# Graphics: DRM/KMS via amdgpu, composed by drm_hwcomposer, buffers by minigbm.
+## Graphics
 BOARD_USES_DRM_HWCOMPOSER := true
 BOARD_USES_MINIGBM := true
 TARGET_USES_HWC2 := true
 
-TARGET_USERIMAGES_USE_EXT4 := true
-BOARD_SYSTEMIMAGE_PARTITION_SIZE := 4294967296
-TARGET_COPY_OUT_VENDOR := vendor
-BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
-BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := ext4
-BOARD_FLASH_BLOCK_SIZE := 4096
-BOARD_HAVE_BLUETOOTH := true
-
-# Use the vendor AIDL supplicant with Linux nl80211.
-BOARD_WPA_SUPPLICANT_DRIVER := NL80211
-WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
-
+## HIDL
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 
-BOARD_VENDORIMAGE_PARTITION_SIZE := 1610612736
+## Kernel
+# The PS5 loader boots a raw bzImage + initrd.img + cmdline.txt from a USB disk.
+# There is no boot.img / bootloader; the kernel comes from the ACK android17-6.18 tree.
+BOARD_KERNEL_CMDLINE := console=tty0 mitigations=off idle=halt preempt=full
+TARGET_NO_BOOTLOADER := true
+TARGET_NO_KERNEL := true
+
+## Metadata
+BOARD_USES_METADATA_PARTITION := true
+
+## Partitions
+BOARD_FLASH_BLOCK_SIZE := 4096
 BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_PRODUCTIMAGE_PARTITION_SIZE := 2147483648
+BOARD_SYSTEMIMAGE_PARTITION_SIZE := 4294967296
 BOARD_SYSTEM_EXTIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_SYSTEM_EXTIMAGE_PARTITION_SIZE := 1073741824
+BOARD_USERDATAIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := ext4
+BOARD_VENDORIMAGE_PARTITION_SIZE := 1610612736
 TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
-BOARD_USES_METADATA_PARTITION := true
+TARGET_COPY_OUT_VENDOR := vendor
+TARGET_USERIMAGES_USE_EXT4 := true
+
+## SELinux
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+
+## Wi-Fi
+# Use the vendor AIDL supplicant with Linux nl80211.
+BOARD_WPA_SUPPLICANT_DRIVER := NL80211
+WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true

@@ -1,3 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 # The Prospero kernel has memfd but no ashmem device. Override the stock
 # post-fs-data default before zygote starts; older app targets need FMQ too.
 # Install from system_ext so this runs as platform init, not vendor_init.
