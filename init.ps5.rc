@@ -1,17 +1,25 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
 on early-init
     write /proc/sys/kernel/printk 4
 
 on fs
     mount_all /vendor/etc/fstab.ps5 --early
+
+# /data/misc/logd exists only after post-fs-data.
+on boot
     start ps5_logcat_file
 
 on late-fs
     mount_all /vendor/etc/fstab.ps5 --late
 
 # Keep logs on disk without feeding Android logs back through printk/logd.
-service ps5_logcat_file /system/bin/logcat -b main -b system -b crash -b events -v threadtime -f /data/ps5-logcat.txt -r 8192 -n 4
-    user root
-    group root log system
+service ps5_logcat_file /system/bin/logcat -b all -v threadtime -f /data/misc/logd/ps5-logcat.txt -r 8192 -n 4
+    user logd
+    group log
     disabled
 
 
