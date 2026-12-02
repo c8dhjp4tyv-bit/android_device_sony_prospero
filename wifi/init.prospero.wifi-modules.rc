@@ -1,0 +1,11 @@
+# Install only with the matching kernel and module bundle. Keep the bundle
+# outside ueventd's module directories to avoid a probe before boot completes.
+on property:sys.boot_completed=1
+    start vendor.prospero-wifi-modules
+
+service vendor.prospero-wifi-modules /vendor/bin/modprobe -d /vendor/lib64/prospero-wifi mt7921e disable_aspm=1
+    seclabel u:r:vendor_modprobe:s0
+    user root
+    group root
+    disabled
+    oneshot
