@@ -1,4 +1,7 @@
-# GPU: cyan_skillfish2 (linux-firmware), Wi-Fi/BT: NXP dump from the console
+## All blobs from this list, unless pinned and noted as otherwise,
+## are from linux-firmware (redistributable), amdgpu/cyan_skillfish2_*.bin.
+
+## GPU
 vendor/firmware/amdgpu/cyan_skillfish2_ce.bin
 vendor/firmware/amdgpu/cyan_skillfish2_me.bin
 vendor/firmware/amdgpu/cyan_skillfish2_mec.bin
@@ -7,4 +10,3 @@ vendor/firmware/amdgpu/cyan_skillfish2_pfp.bin
 vendor/firmware/amdgpu/cyan_skillfish2_rlc.bin
 vendor/firmware/amdgpu/cyan_skillfish2_sdma.bin
 vendor/firmware/amdgpu/cyan_skillfish2_sdma1.bin
-vendor/firmware/nxp/pcieuartiw620_combo_v1.bin
