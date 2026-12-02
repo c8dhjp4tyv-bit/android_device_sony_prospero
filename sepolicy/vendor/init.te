@@ -1,0 +1,2 @@
+# stage0 creates the loop devices before the policy loads; init relabels them.
+allow init loop_device:blk_file relabelto;

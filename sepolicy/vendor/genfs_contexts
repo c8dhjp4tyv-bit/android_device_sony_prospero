@@ -1,0 +1,2 @@
+# The PS5 GPU's PCI function; libdrm and the compositor read its uevent file.
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.0 u:object_r:sysfs_gpu:s0
