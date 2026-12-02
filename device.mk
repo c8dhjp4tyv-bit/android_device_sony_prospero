@@ -32,6 +32,14 @@ PRODUCT_COPY_FILES += \
     $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
     $(PS5_AUDIO_COMMON)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml
 
+# The internal USB controller is brought up by btusb; the AIDL HAL uses
+# the Linux HCI user channel. Requires the Prospero Bluetooth kernel fragment.
+PRODUCT_PACKAGES += android.hardware.bluetooth-service.default
+PRODUCT_PRODUCT_PROPERTIES += bluetooth.profile.hid.host.enabled=true
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
+    frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
+
 # The software Codec2 store registers over AIDL; HIDL discovery is unavailable.
 PRODUCT_VENDOR_PROPERTIES += media.c2.hal.selection=aidl
 
@@ -49,6 +57,7 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/init.prospero.memfd.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.prospero.memfd.rc \
+    $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5
 
 PRODUCT_PROPERTY_OVERRIDES += \
