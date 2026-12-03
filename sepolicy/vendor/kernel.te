@@ -1,0 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# devtmpfs creates and removes nodes before ueventd labels them.
+allow kernel device:dir create_dir_perms;
+allow kernel device:chr_file { create setattr unlink };

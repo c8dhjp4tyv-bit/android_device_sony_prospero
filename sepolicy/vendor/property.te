@@ -1,0 +1,8 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# The stock policy hides these property probes; userdebug logs them.
+get_prop(system_server, wifi_hal_prop)
+get_prop(mediacodec, zygote_config_prop)

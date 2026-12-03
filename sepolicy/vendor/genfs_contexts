@@ -5,3 +5,15 @@
 
 # The PS5 GPU's PCI function; libdrm and the compositor read its uevent file.
 genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.0 u:object_r:sysfs_gpu:s0
+
+# Wakeup sources of the PCI USB controllers and the SATA bridge.
+genfscon sysfs /devices/pci0000:00/0000:00:01.1/0000:40:00.6/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.4/wakeup u:object_r:sysfs_wakeup:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.5/wakeup u:object_r:sysfs_wakeup:s0
+
+# Everything below the PCI USB root hubs.
+genfscon sysfs /devices/pci0000:00/0000:00:01.1/0000:40:00.6/usb5 u:object_r:sysfs_prospero_usb:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.4/usb1 u:object_r:sysfs_prospero_usb:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.4/usb2 u:object_r:sysfs_prospero_usb:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.5/usb3 u:object_r:sysfs_prospero_usb:s0
+genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.5/usb4 u:object_r:sysfs_prospero_usb:s0

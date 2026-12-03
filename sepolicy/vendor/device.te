@@ -6,3 +6,6 @@
 # The Linux HCI HAL opens /dev/rfkill to unblock the controller.
 type rfkill_device, dev_type;
 allow hal_bluetooth_default rfkill_device:chr_file rw_file_perms;
+
+# sysfs of the USB root hubs (genfs_contexts).
+type sysfs_prospero_usb, fs_type, sysfs_type;
