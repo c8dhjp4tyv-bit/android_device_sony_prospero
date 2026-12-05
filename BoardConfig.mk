@@ -27,7 +27,7 @@ DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 ## Kernel
 # The PS5 loader boots a raw bzImage + initrd.img + cmdline.txt from a USB disk.
 # There is no boot.img / bootloader; the kernel comes from the ACK android17-6.18 tree.
-BOARD_KERNEL_CMDLINE := console=tty0 mitigations=off idle=halt preempt=full
+BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full
 TARGET_NO_BOOTLOADER := true
 TARGET_NO_KERNEL := true
 

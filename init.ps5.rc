@@ -24,22 +24,5 @@ on property:vendor.prospero.indicator=awake
 on fs
     mount_all /vendor/etc/fstab.ps5 --early
 
-# /data/misc/logd exists only after post-fs-data.
-on boot
-    start ps5_logcat_file
-
 on late-fs
     mount_all /vendor/etc/fstab.ps5 --late
-
-# Keep logs on disk without feeding Android logs back through printk/logd.
-service ps5_logcat_file /system/bin/logcat -b all -v threadtime -f /data/misc/logd/ps5-logcat.txt -r 8192 -n 4
-    user logd
-    group log
-    disabled
-
-
-# Networking is handled by Android's EthernetService (DHCP via IpClient, routing via netd).
-# Only adb over TCP is configured here.
-on boot
-    setprop service.adb.tcp.port 5555
-    start adbd
