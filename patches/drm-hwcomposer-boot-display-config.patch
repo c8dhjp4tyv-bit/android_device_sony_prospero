@@ -1,0 +1,232 @@
+drm_hwcomposer: Support the boot display config.
+Keep the mode chosen through setBootDisplayConfig() in a persistent property,
+per connector and by size and refresh rate, and boot with it. Android TV
+Settings only offers the resolution and refresh rate list when the composer
+reports BOOT_DISPLAY_CONFIG.
+
+--- a/hwc/HwcDisplay.cpp
++++ b/hwc/HwcDisplay.cpp
+@@ -755,8 +755,7 @@ bool HwcDisplay::Init() {
+     return false;
+   }
+ 
+-  if (SetConfig(configs_.preferred_config_id) !=
+-      HwcDisplay::ConfigError::kNone) {
++  if (SetConfig(configs_.BootConfigId()) != HwcDisplay::ConfigError::kNone) {
+     return false;
+   }
+ 
+@@ -766,6 +765,22 @@ bool HwcDisplay::Init() {
+   return true;
+ }
+ 
++bool HwcDisplay::SetBootConfig(ConfigId config) {
++  if (is_virtual_ || IsInHeadlessMode()) {
++    return false;
++  }
++  return configs_.SaveBootConfig(GetPipe().connector->Get()->GetName(),
++                                 config);
++}
++
++bool HwcDisplay::ClearBootConfig() {
++  if (is_virtual_ || IsInHeadlessMode()) {
++    return false;
++  }
++  configs_.ClearBootConfig(GetPipe().connector->Get()->GetName());
++  return true;
++}
++
+ std::optional<PanelOrientation> HwcDisplay::getDisplayPhysicalOrientation()
+     const {
+   if (IsInHeadlessMode()) {
+--- a/hwc/HwcDisplay.h
++++ b/hwc/HwcDisplay.h
+@@ -128,6 +128,13 @@ class HwcDisplay : public ICompositorDisplay {
+   // committed to the kernel on successful return.
+   ConfigError SetConfig(ConfigId config);
+ 
++  // Boot display config: kept across reboots for this display's connector.
++  auto GetBootConfigId() const -> ConfigId {
++    return configs_.BootConfigId();
++  }
++  bool SetBootConfig(ConfigId config);
++  bool ClearBootConfig();
++
+   // Queues a configuration change to take effect in the future. All queued
+   // configurations are seamless.
+   auto QueueConfig(ConfigId config, int64_t desired_time,
+--- a/hwc/HwcDisplayConfigs.cpp
++++ b/hwc/HwcDisplayConfigs.cpp
+@@ -24,6 +24,15 @@
+ #include "utils/log.h"
+ #include "utils/properties.h"
+ 
++namespace {
++/* Width, height and refresh rate in centihertz, e.g. 2560x1440@14400. */
++auto BootModeString(const android::drm_hwcomposer::DrmMode &mode) -> std::string {
++  const auto &raw = mode.GetRawMode();
++  return std::to_string(raw.hdisplay) + "x" + std::to_string(raw.vdisplay) +
++         "@" + std::to_string(std::lround(mode.GetVRefresh() * 100.0F));
++}
++}  // namespace
++
+ constexpr uint32_t kHeadlessModeDisplayWidthMm = 163;
+ constexpr uint32_t kHeadlessModeDisplayHeightMm = 122;
+ constexpr uint32_t kHeadlessModeDisplayWidthPx = 1024;
+@@ -149,9 +158,39 @@ bool HwcDisplayConfigs::Init(DrmConnector &connector) {
+     preferred_config_id = first_config_id;
+   }
+ 
++  /* Config IDs change between boots, so the boot config is kept by mode. */
++  boot_config_id = 0;
++  const std::string boot_mode = Properties::BootMode(connector.GetName());
++  for (const auto &[id, config] : hwc_configs) {
++    if (!boot_mode.empty() && !config.disabled &&
++        BootModeString(config.mode) == boot_mode) {
++      boot_config_id = id;
++      break;
++    }
++  }
++
++  return true;
++}
++
++bool HwcDisplayConfigs::SaveBootConfig(const std::string &connector_name,
++                                       ConfigId id) {
++  auto it = hwc_configs.find(id);
++  if (it == hwc_configs.end() || it->second.disabled) {
++    return false;
++  }
++  if (!Properties::SetBootMode(connector_name,
++                               BootModeString(it->second.mode))) {
++    return false;
++  }
++  boot_config_id = id;
+   return true;
+ }
+ 
++void HwcDisplayConfigs::ClearBootConfig(const std::string &connector_name) {
++  Properties::SetBootMode(connector_name, "");
++  boot_config_id = 0;
++}
++
+ bool HwcDisplayConfigs::SanitizeGroups() {
+   /* A config group should not contain 2 modes with FPS delta less than ~1HZ
+    * otherwise android.graphics.cts.SetFrameRateTest CTS will fail
+--- a/hwc/HwcDisplayConfigs.h
++++ b/hwc/HwcDisplayConfigs.h
+@@ -59,6 +59,15 @@ struct HwcDisplayConfigs {
+ 
+   ConfigId active_config_id = 0;
+   ConfigId preferred_config_id = 0;
++  // The config to boot with: set through setBootDisplayConfig() and kept in a
++  // persistent property, otherwise the preferred config.
++  ConfigId boot_config_id = 0;
++
++  auto BootConfigId() const -> ConfigId {
++    return boot_config_id != 0 ? boot_config_id : preferred_config_id;
++  }
++  bool SaveBootConfig(const std::string &connector_name, ConfigId id);
++  void ClearBootConfig(const std::string &connector_name);
+ 
+   // Use sequential config IDs throughout the lifetime of the owner display to
+   // prevent race conditions around hotplugs (mode updates). See:
+--- a/hwc3/Composer.cpp
++++ b/hwc3/Composer.cpp
+@@ -80,6 +80,7 @@ ndk::ScopedAStatus Composer::getCapabilities(std::vector<Capability>* caps) {
+ 
+   caps->emplace_back(Capability::LAYER_LIFECYCLE_BATCH_COMMAND);
+   caps->emplace_back(Capability::DISPLAY_COMMAND_CONFIG_CHANGE);
++  caps->emplace_back(Capability::BOOT_DISPLAY_CONFIG);
+ 
+   return ndk::ScopedAStatus::ok();
+ }
+--- a/hwc3/ComposerClient.cpp
++++ b/hwc3/ComposerClient.cpp
+@@ -1350,22 +1350,44 @@ ndk::ScopedAStatus ComposerClient::setActiveConfigWithConstraints(
+   }
+ }
+ 
+-ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(
+-    int64_t /*display_handle*/, int32_t /*config*/) {
++ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(int64_t display_handle,
++                                                        int32_t config) {
+   DEBUG_FUNC();
+-  return ToBinderStatus(hwc3::Error::kUnsupported);
++  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
++  HwcDisplay* display = GetDisplay(display_handle);
++  if (display == nullptr) {
++    return ToBinderStatus(hwc3::Error::kBadDisplay);
++  }
++  if (!display->SetBootConfig(static_cast<::android::drm_hwcomposer::ConfigId>(config))) {
++    return ToBinderStatus(hwc3::Error::kBadConfig);
++  }
++  return ndk::ScopedAStatus::ok();
+ }
+ 
+ ndk::ScopedAStatus ComposerClient::clearBootDisplayConfig(
+-    int64_t /*display_handle*/) {
++    int64_t display_handle) {
+   DEBUG_FUNC();
+-  return ToBinderStatus(hwc3::Error::kUnsupported);
++  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
++  HwcDisplay* display = GetDisplay(display_handle);
++  if (display == nullptr) {
++    return ToBinderStatus(hwc3::Error::kBadDisplay);
++  }
++  if (!display->ClearBootConfig()) {
++    return ToBinderStatus(hwc3::Error::kUnsupported);
++  }
++  return ndk::ScopedAStatus::ok();
+ }
+ 
+ ndk::ScopedAStatus ComposerClient::getPreferredBootDisplayConfig(
+-    int64_t /*display_handle*/, int32_t* /*config*/) {
++    int64_t display_handle, int32_t* config) {
+   DEBUG_FUNC();
+-  return ToBinderStatus(hwc3::Error::kUnsupported);
++  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
++  HwcDisplay* display = GetDisplay(display_handle);
++  if (display == nullptr) {
++    return ToBinderStatus(hwc3::Error::kBadDisplay);
++  }
++  *config = static_cast<int32_t>(display->GetBootConfigId());
++  return ndk::ScopedAStatus::ok();
+ }
+ 
+ ndk::ScopedAStatus ComposerClient::setAutoLowLatencyMode(int64_t display_handle,
+--- a/utils/properties.cpp
++++ b/utils/properties.cpp
+@@ -88,6 +88,20 @@ namespace android::drm_hwcomposer {
+  * Workaround for b/448564475. Adds DCI-P3 and Display-P3 support to internal
+  * panels regardless of the information provided by the EDID.
+  */
++static auto BootModeProperty(const std::string &connector_name)
++    -> std::string {
++  return "persist.vendor.hwc.drm.boot_mode." + connector_name;
++}
++
++auto Properties::BootMode(const std::string &connector_name) -> std::string {
++  return android::base::GetProperty(BootModeProperty(connector_name), "");
++}
++
++auto Properties::SetBootMode(const std::string &connector_name,
++                             const std::string &mode) -> bool {
++  return android::base::SetProperty(BootModeProperty(connector_name), mode);
++}
++
+ auto Properties::ForceP3Support() -> bool {
+   return (property_get_bool("vendor.hwc.drm.force_p3_support", 0) != 0);
+ }
+--- a/utils/properties.h
++++ b/utils/properties.h
+@@ -40,6 +40,9 @@ class Properties {
+   static auto DropDrmMasterAfterInit() -> bool;
+   static auto ForcedHolePunchingEnabled() -> bool;
+   static auto ForceP3Support() -> bool;
++  static auto BootMode(const std::string &connector_name) -> std::string;
++  static auto SetBootMode(const std::string &connector_name,
++                          const std::string &mode) -> bool;
+ };
+ 
+ }  // namespace android::drm_hwcomposer

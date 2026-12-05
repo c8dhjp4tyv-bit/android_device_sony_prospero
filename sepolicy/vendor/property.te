@@ -10,3 +10,7 @@ get_prop(mediacodec, zygote_config_prop)
 # The power HAL asks init to show the sleep indicator.
 vendor_internal_prop(vendor_indicator_prop)
 set_prop(hal_power_default, vendor_indicator_prop)
+
+# The composer keeps the user's display mode for the next boot.
+vendor_internal_prop(vendor_hwc_boot_mode_prop)
+set_prop(hal_graphics_composer_default, vendor_hwc_boot_mode_prop)
