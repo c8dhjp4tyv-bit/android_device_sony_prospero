@@ -1,12 +1,15 @@
-## All blobs from this list, unless pinned and noted as otherwise,
-## are from linux-firmware (redistributable), amdgpu/cyan_skillfish2_*.bin.
+## Extract from a linux-firmware checkout (tag 20260622 or any tag with
+## navi10_vcn.bin rev 9): ./extract-files.py <linux-firmware>
 
 ## GPU
-vendor/firmware/amdgpu/cyan_skillfish2_ce.bin
-vendor/firmware/amdgpu/cyan_skillfish2_me.bin
-vendor/firmware/amdgpu/cyan_skillfish2_mec.bin
-vendor/firmware/amdgpu/cyan_skillfish2_mec2.bin
-vendor/firmware/amdgpu/cyan_skillfish2_pfp.bin
-vendor/firmware/amdgpu/cyan_skillfish2_rlc.bin
-vendor/firmware/amdgpu/cyan_skillfish2_sdma.bin
-vendor/firmware/amdgpu/cyan_skillfish2_sdma1.bin
+amdgpu/cyan_skillfish2_ce.bin:vendor/firmware/amdgpu/cyan_skillfish2_ce.bin
+amdgpu/cyan_skillfish2_me.bin:vendor/firmware/amdgpu/cyan_skillfish2_me.bin
+amdgpu/cyan_skillfish2_mec.bin:vendor/firmware/amdgpu/cyan_skillfish2_mec.bin
+amdgpu/cyan_skillfish2_mec2.bin:vendor/firmware/amdgpu/cyan_skillfish2_mec2.bin
+amdgpu/cyan_skillfish2_pfp.bin:vendor/firmware/amdgpu/cyan_skillfish2_pfp.bin
+amdgpu/cyan_skillfish2_rlc.bin:vendor/firmware/amdgpu/cyan_skillfish2_rlc.bin
+amdgpu/cyan_skillfish2_sdma.bin:vendor/firmware/amdgpu/cyan_skillfish2_sdma.bin
+amdgpu/cyan_skillfish2_sdma1.bin:vendor/firmware/amdgpu/cyan_skillfish2_sdma1.bin
+
+## Video (VCN), patched by extract-files.py
+amdgpu/navi10_vcn.bin:vendor/firmware/amdgpu/ps5_vcn.bin|06de2b4fc8c6bc5a1467cc838d16c9a016fd76c8|8837355c34c19accdb8502c68cf725aacf1960b9
