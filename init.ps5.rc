@@ -3,6 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+# Indicator: pulsing blue while booting, white once booted, orange while asleep (kernel)
+on early-init
+    write /sys/class/leds/ps5:blue_rich:indicator/trigger pattern
+    write /sys/class/leds/ps5:blue_rich:indicator/pattern "255 800 3 0 0 400 0 0 3 800"
+
+on property:sys.boot_completed=1
+    write /sys/class/leds/ps5:blue_rich:indicator/trigger none
+    write /sys/class/leds/ps5:white_medium:indicator/brightness 255
+
 on fs
     mount_all /vendor/etc/fstab.ps5 --early
 

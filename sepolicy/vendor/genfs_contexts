@@ -17,3 +17,6 @@ genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.4/usb1 u:object_r:sys
 genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.4/usb2 u:object_r:sysfs_prospero_usb:s0
 genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.5/usb3 u:object_r:sysfs_prospero_usb:s0
 genfscon sysfs /devices/pci0000:00/0000:00:08.1/0000:20:00.5/usb4 u:object_r:sysfs_prospero_usb:s0
+
+# Front indicator light.
+genfscon sysfs /devices/platform/ps5-led/leds u:object_r:sysfs_leds:s0
