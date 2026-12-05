@@ -45,7 +45,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/display/ps5-display-config.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/displayconfig/default.xml
 
 PRODUCT_PACKAGES += \
-    Ps5DisplayOverlay
+    Ps5DisplayOverlay \
+    Ps5SettingsProviderOverlay
 
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.sf.lcd_density=213
