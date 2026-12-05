@@ -140,6 +140,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_COPY_FILES += \
     external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db \
     external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db.p7s \
+    external/linux-firmware/mt7921-bt/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/mediatek/BT_RAM_CODE_MT7961_1_2_hdr.bin \
     $(foreach f,$(wildcard vendor/sony/prospero/proprietary/vendor/firmware/amdgpu/*.bin), \
         $(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/amdgpu/$(notdir $(f)))
 

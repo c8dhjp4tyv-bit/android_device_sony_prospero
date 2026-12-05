@@ -1,0 +1,7 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Firmware that drivers request after /vendor is mounted.
+type vendor_firmware_file, vendor_file_type, file_type;

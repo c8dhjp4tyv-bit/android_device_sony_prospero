@@ -6,3 +6,8 @@
 # devtmpfs creates and removes nodes before ueventd labels them.
 allow kernel device:dir create_dir_perms;
 allow kernel device:chr_file { create setattr unlink };
+
+# firmware_class.path=/vendor/firmware
+allow kernel vendor_firmware_file:dir r_dir_perms;
+allow kernel vendor_firmware_file:file r_file_perms;
+allow kernel vendor_firmware_file:system firmware_load;
