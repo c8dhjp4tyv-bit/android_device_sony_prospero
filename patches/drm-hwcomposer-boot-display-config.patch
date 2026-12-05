@@ -1,8 +1,9 @@
 drm_hwcomposer: Support the boot display config.
 Keep the mode chosen through setBootDisplayConfig() in a persistent property,
-per connector and by size and refresh rate, and boot with it. Android TV
-Settings only offers the resolution and refresh rate list when the composer
-reports BOOT_DISPLAY_CONFIG.
+per connector and by size and refresh rate, and boot with it.
+getPreferredBootDisplayConfig() reports the display's own preferred mode.
+Android TV Settings only offers the resolution and refresh rate list when the
+composer reports BOOT_DISPLAY_CONFIG.
 
 --- a/hwc/HwcDisplay.cpp
 +++ b/hwc/HwcDisplay.cpp
@@ -16,7 +17,7 @@ reports BOOT_DISPLAY_CONFIG.
      return false;
    }
  
-@@ -766,6 +765,22 @@ bool HwcDisplay::Init() {
+@@ -766,6 +765,21 @@ bool HwcDisplay::Init() {
    return true;
  }
  
@@ -32,8 +33,7 @@ reports BOOT_DISPLAY_CONFIG.
 +  if (is_virtual_ || IsInHeadlessMode()) {
 +    return false;
 +  }
-+  configs_.ClearBootConfig(GetPipe().connector->Get()->GetName());
-+  return true;
++  return configs_.ClearBootConfig(GetPipe().connector->Get()->GetName());
 +}
 +
  std::optional<PanelOrientation> HwcDisplay::getDisplayPhysicalOrientation()
@@ -46,8 +46,8 @@ reports BOOT_DISPLAY_CONFIG.
    ConfigError SetConfig(ConfigId config);
  
 +  // Boot display config: kept across reboots for this display's connector.
-+  auto GetBootConfigId() const -> ConfigId {
-+    return configs_.BootConfigId();
++  auto GetPreferredConfigId() const -> ConfigId {
++    return configs_.preferred_config_id;
 +  }
 +  bool SetBootConfig(ConfigId config);
 +  bool ClearBootConfig();
@@ -73,7 +73,7 @@ reports BOOT_DISPLAY_CONFIG.
  constexpr uint32_t kHeadlessModeDisplayWidthMm = 163;
  constexpr uint32_t kHeadlessModeDisplayHeightMm = 122;
  constexpr uint32_t kHeadlessModeDisplayWidthPx = 1024;
-@@ -149,9 +158,39 @@ bool HwcDisplayConfigs::Init(DrmConnector &connector) {
+@@ -149,6 +158,39 @@ bool HwcDisplayConfigs::Init(DrmConnector &connector) {
      preferred_config_id = first_config_id;
    }
  
@@ -102,17 +102,17 @@ reports BOOT_DISPLAY_CONFIG.
 +    return false;
 +  }
 +  boot_config_id = id;
++  return true;
++}
++
++bool HwcDisplayConfigs::ClearBootConfig(const std::string &connector_name) {
++  if (!Properties::SetBootMode(connector_name, "")) {
++    return false;
++  }
++  boot_config_id = 0;
    return true;
  }
  
-+void HwcDisplayConfigs::ClearBootConfig(const std::string &connector_name) {
-+  Properties::SetBootMode(connector_name, "");
-+  boot_config_id = 0;
-+}
-+
- bool HwcDisplayConfigs::SanitizeGroups() {
-   /* A config group should not contain 2 modes with FPS delta less than ~1HZ
-    * otherwise android.graphics.cts.SetFrameRateTest CTS will fail
 --- a/hwc/HwcDisplayConfigs.h
 +++ b/hwc/HwcDisplayConfigs.h
 @@ -59,6 +59,15 @@ struct HwcDisplayConfigs {
@@ -127,7 +127,7 @@ reports BOOT_DISPLAY_CONFIG.
 +    return boot_config_id != 0 ? boot_config_id : preferred_config_id;
 +  }
 +  bool SaveBootConfig(const std::string &connector_name, ConfigId id);
-+  void ClearBootConfig(const std::string &connector_name);
++  bool ClearBootConfig(const std::string &connector_name);
  
    // Use sequential config IDs throughout the lifetime of the owner display to
    // prevent race conditions around hotplugs (mode updates). See:
@@ -190,7 +190,7 @@ reports BOOT_DISPLAY_CONFIG.
 +  if (display == nullptr) {
 +    return ToBinderStatus(hwc3::Error::kBadDisplay);
 +  }
-+  *config = static_cast<int32_t>(display->GetBootConfigId());
++  *config = static_cast<int32_t>(display->GetPreferredConfigId());
 +  return ndk::ScopedAStatus::ok();
  }
  
