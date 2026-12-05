@@ -3,6 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# <src>            <mnt_point> <type> <mnt_flags and options>        <fs_mgr_flags>
-# system/vendor/product/system_ext are loop-mounted by the PS5 stage0 initramfs.
-/dev/block/sda3    /data       ext4   noatime,nosuid,nodev,barrier=1  wait
+# <src>                        <mnt_point>  <type> <mnt_flags and options>                <fs_mgr_flags>
+system                         /system      ext4   ro,barrier=1                           wait,logical,first_stage_mount
+system_ext                     /system_ext  ext4   ro,barrier=1                           wait,logical,first_stage_mount
+product                        /product     ext4   ro,barrier=1                           wait,logical,first_stage_mount
+vendor                         /vendor      ext4   ro,barrier=1                           wait,logical,first_stage_mount
+/dev/block/by-name/metadata    /metadata    ext4   noatime,nosuid,nodev,discard           wait,check,formattable,first_stage_mount
+/dev/block/by-name/userdata    /data        ext4   noatime,nosuid,nodev,barrier=1         wait,check,formattable
+/dev/block/by-name/misc        /misc        emmc   defaults                               defaults
