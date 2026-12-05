@@ -93,6 +93,7 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 ## Init
 PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_RAMDISK)/fstab.ps5 \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5 \
     $(LOCAL_PATH)/init.prospero.memfd.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.prospero.memfd.rc \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
@@ -134,6 +135,13 @@ PRODUCT_PACKAGES += \
 PRODUCT_COPY_FILES += \
     external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
     external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
+
+# Built-in drivers load these before /vendor is mounted.
+PRODUCT_COPY_FILES += \
+    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db.p7s \
+    $(foreach f,$(wildcard vendor/sony/prospero/proprietary/vendor/firmware/amdgpu/*.bin), \
+        $(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/amdgpu/$(notdir $(f)))
 
 ## Wi-Fi
 # Client Wi-Fi uses nl80211 and the AIDL supplicant on the kernel-created wlan0.

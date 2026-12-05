@@ -37,6 +37,8 @@ TARGET_NO_BOOTLOADER := true
 BOARD_USES_METADATA_PARTITION := true
 
 ## Partitions
+# One slot: the loader always boots the same files from the boot partition.
+AB_OTA_UPDATER := false
 # Disk layout (GPT names): boot (vfat, read by the loader), misc, metadata, super, userdata.
 BOARD_FLASH_BLOCK_SIZE := 4096
 BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
