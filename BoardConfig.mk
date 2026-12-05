@@ -25,11 +25,13 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 
 ## Kernel
-# The PS5 loader boots a raw bzImage + initrd.img + cmdline.txt from a USB disk.
-# There is no boot.img / bootloader; the kernel comes from the ACK android17-6.18 tree.
+# The PS5 loader boots bzImage, an initrd and cmdline.txt from the boot partition
+# of a USB disk; see initramfs/. There is no bootloader.
 BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full
+BOARD_KERNEL_IMAGE_NAME := bzImage
+TARGET_KERNEL_CONFIG := prospero_defconfig
+TARGET_KERNEL_SOURCE := kernel/sony/prospero
 TARGET_NO_BOOTLOADER := true
-TARGET_NO_KERNEL := true
 
 ## Metadata
 BOARD_USES_METADATA_PARTITION := true
