@@ -125,6 +125,16 @@ PRODUCT_PACKAGES += \
 # The first-boot capex decompression takes ~20 minutes on the USB HDD: ship plain APEXes.
 PRODUCT_COMPRESSED_APEX := false
 
+## Firmware
+# MT7961 Bluetooth and Wi-Fi from linux-firmware, wireless regulatory database.
+PRODUCT_PACKAGES += \
+    linux_firmware_mt7921 \
+    linux_firmware_mt7921-bt
+
+PRODUCT_COPY_FILES += \
+    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
+
 ## Wi-Fi
 # Client Wi-Fi uses nl80211 and the AIDL supplicant on the kernel-created wlan0.
 # Do not register a legacy vendor Wi-Fi HAL without an implementation for mt76.

@@ -27,7 +27,7 @@ DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 ## Kernel
 # The PS5 loader boots bzImage, an initrd and cmdline.txt from the boot partition
 # of a USB disk; see initramfs/. There is no bootloader.
-BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full
+BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware
 BOARD_KERNEL_IMAGE_NAME := bzImage
 TARGET_KERNEL_CONFIG := prospero_defconfig
 TARGET_KERNEL_SOURCE := kernel/sony/prospero
