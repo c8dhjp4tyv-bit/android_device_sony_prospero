@@ -50,6 +50,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.sf.lcd_density=213
 
+# Let games use the monitor's full refresh rate instead of 60 Hz.
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.surface_flinger.game_default_frame_rate_override=0
+
 ## Graphics
 # GLES via ANGLE on Vulkan. Vulkan driver: RADV (vulkan.radv, built from
 # external/mesa3d with the ps5radv Soong modules); SwiftShader (vulkan.pastel)

@@ -3,4 +3,7 @@
 <resources>
     <!-- Follow the active DRM display mode instead of capping TV rendering. -->
     <integer name="config_maxUiWidth">0</integer>
+
+    <!-- Monitors run up to 144 Hz or more; do not cap rendering at 60 Hz. -->
+    <integer name="config_defaultRefreshRate">0</integer>
 </resources>
