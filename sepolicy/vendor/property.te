@@ -6,3 +6,7 @@
 # The stock policy hides these property probes; userdebug logs them.
 get_prop(system_server, wifi_hal_prop)
 get_prop(mediacodec, zygote_config_prop)
+
+# The power HAL asks init to show the sleep indicator.
+vendor_internal_prop(vendor_indicator_prop)
+set_prop(hal_power_default, vendor_indicator_prop)

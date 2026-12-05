@@ -1,0 +1,6 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+vendor.prospero.indicator    u:object_r:vendor_indicator_prop:s0 exact enum sleep awake

@@ -12,6 +12,15 @@ on property:sys.boot_completed=1
     write /sys/class/leds/ps5:blue_rich:indicator/trigger none
     write /sys/class/leds/ps5:white_medium:indicator/brightness 255
 
+# Set by the power HAL: pulsing orange while going to sleep, white once awake again.
+on property:vendor.prospero.indicator=sleep
+    write /sys/class/leds/ps5:orange_dim:indicator/trigger pattern
+    write /sys/class/leds/ps5:orange_dim:indicator/pattern "255 800 3 0 0 400 0 0 3 800"
+
+on property:vendor.prospero.indicator=awake
+    write /sys/class/leds/ps5:orange_dim:indicator/trigger none
+    write /sys/class/leds/ps5:white_medium:indicator/brightness 255
+
 on fs
     mount_all /vendor/etc/fstab.ps5 --early
 

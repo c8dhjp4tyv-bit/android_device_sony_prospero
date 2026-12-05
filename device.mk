@@ -93,6 +93,11 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
+## Power
+# Shows sleep on the indicator light.
+PRODUCT_PACKAGES += \
+    android.hardware.power-service.prospero
+
 ## Software HALs
 # So that system_server can start without a TEE or vendor hardware.
 PRODUCT_PACKAGES += \
@@ -101,7 +106,6 @@ PRODUCT_PACKAGES += \
     android.hardware.security.keymint-service \
     android.hardware.usb-service.example \
     com.android.hardware.gatekeeper.nonsecure \
-    com.android.hardware.power \
     com.android.hardware.thermal \
     com.android.hardware.vibrator
 

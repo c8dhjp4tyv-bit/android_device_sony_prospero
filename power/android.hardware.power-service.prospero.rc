@@ -1,0 +1,4 @@
+service vendor.power-prospero /vendor/bin/hw/android.hardware.power-service.prospero
+    class hal
+    user system
+    group system
