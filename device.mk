@@ -95,7 +95,6 @@ PRODUCT_VENDOR_PROPERTIES += \
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_RAMDISK)/fstab.ps5 \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5 \
-    $(LOCAL_PATH)/init.prospero.memfd.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/init.prospero.memfd.rc \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
