@@ -5,3 +5,5 @@
 
 vendor.prospero.indicator    u:object_r:vendor_indicator_prop:s0 exact enum sleep awake
 persist.vendor.hwc.drm.boot_mode.    u:object_r:vendor_hwc_boot_mode_prop:s0 prefix string
+vendor.mesa.    u:object_r:vendor_graphics_debug_prop:s0 prefix string
+vendor.minigbm.debug    u:object_r:vendor_graphics_debug_prop:s0 exact string

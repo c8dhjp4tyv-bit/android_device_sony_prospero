@@ -14,3 +14,7 @@ set_prop(hal_power_default, vendor_indicator_prop)
 # The composer keeps the user's display mode for the next boot.
 vendor_internal_prop(vendor_hwc_boot_mode_prop)
 set_prop(hal_graphics_composer_default, vendor_hwc_boot_mode_prop)
+
+# Mesa and minigbm look up their debug options in every graphics client.
+vendor_restricted_prop(vendor_graphics_debug_prop)
+get_prop(domain, vendor_graphics_debug_prop)

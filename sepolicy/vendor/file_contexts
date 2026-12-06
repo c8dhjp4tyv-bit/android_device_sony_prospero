@@ -19,3 +19,4 @@
 /dev/block/by-name/userdata                                     u:object_r:userdata_block_device:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.prospero u:object_r:hal_power_default_exec:s0
 /(vendor|system/vendor)/firmware(/.*)?                         u:object_r:vendor_firmware_file:s0
+/sys/devices/.*/power_supply/ps-controller-battery-[0-9a-f:]+/wakeup[0-9]+(/.*)? u:object_r:sysfs_wakeup:s0
