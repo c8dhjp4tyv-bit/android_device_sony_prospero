@@ -25,9 +25,15 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 
 ## Kernel
-# The PS5 loader boots bzImage, an initrd and cmdline.txt from the boot partition
-# of a USB disk; see initramfs/. There is no bootloader.
-BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware
+# The fixed FAT bootstrap selects a standard boot image, then kexecs it.
+BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware androidboot.hardware=ps5 androidboot.selinux=enforcing
+# x86 has no DTB; header v1 keeps kernel and ramdisk in one standard image.
+BOARD_BOOT_HEADER_VERSION := 1
+BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
+BOARD_BOOTIMAGE_PARTITION_SIZE := 134217728
+BOARD_KERNEL_PAGESIZE := 4096
+TARGET_NO_RECOVERY := true
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/fstab.ps5
 BOARD_KERNEL_IMAGE_NAME := bzImage
 TARGET_KERNEL_CONFIG := prospero_defconfig
 TARGET_KERNEL_SOURCE := kernel/sony/prospero
@@ -37,9 +43,9 @@ TARGET_NO_BOOTLOADER := true
 BOARD_USES_METADATA_PARTITION := true
 
 ## Partitions
-# One slot: the loader always boots the same files from the boot partition.
-AB_OTA_UPDATER := false
-# Disk layout (GPT names): boot (vfat, read by the loader), misc, metadata, super, userdata.
+AB_OTA_UPDATER := true
+AB_OTA_PARTITIONS += boot system system_ext product vendor
+# GPT: boot (FAT bootstrap), boot_a, boot_b, misc, metadata, super, userdata.
 BOARD_FLASH_BLOCK_SIZE := 4096
 BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_SYSTEM_EXTIMAGE_FILE_SYSTEM_TYPE := ext4

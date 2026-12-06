@@ -1,0 +1,18 @@
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+cc_binary {
+    name: "prospero_boot_dispatcher",
+    srcs: ["dispatcher.cpp", "metadata.cpp"],
+    static_executable: true,
+    stl: "libc++_static",
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+    // Keep the explicit bootstrap build outside the Android system images.
+    recovery: true,
+}
+
+cc_test_host {
+    name: "prospero_boot_metadata_test",
+    srcs: ["metadata_test.cpp", "metadata.cpp"],
+    gtest: false,
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}

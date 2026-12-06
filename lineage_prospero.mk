@@ -19,7 +19,6 @@ $(call inherit-product, device/google/atv/products/atv_product.mk)
 # atv_vendor.mk is not inherited: it adds legacy audio, time and TV input
 # HALs that this device does not use. device.mk selects the PS5 HALs.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/media_vendor.mk)
-$(call inherit-product, $(SRC_TARGET_DIR)/product/non_ab_device.mk)
 
 # Inherit some common Lineage stuff
 $(call inherit-product, vendor/lineage/config/common_full_tv.mk)
