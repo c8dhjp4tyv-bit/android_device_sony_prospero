@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-    Copyright (C) 2024 The Android Open Source Project
+    SPDX-FileCopyrightText: The LineageOS Project
     SPDX-License-Identifier: Apache-2.0
-    Adapted from the Cuttlefish primary audio policy for Prospero.
 -->
 <module name="primary" halVersion="3.0">
     <attachedDevices>
-        <item>HDMI PCM</item>
+        <item>Silence</item>
     </attachedDevices>
-    <defaultOutputDevice>HDMI PCM</defaultOutputDevice>
+    <defaultOutputDevice>Silence</defaultOutputDevice>
     <mixPorts>
         <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
             <profile format="AUDIO_FORMAT_PCM_16_BIT"
@@ -16,15 +15,22 @@
         </mixPort>
     </mixPorts>
     <devicePorts>
-        <!-- The reference AIDL HAL treats HDMI types as external/hotplug only.
-             Keep an attached primary sink and give it the HDMI ALSA address. -->
-        <devicePort tagName="HDMI PCM" type="AUDIO_DEVICE_OUT_SPEAKER" role="sink"
-                    address="CARD_0_DEV_3">
+        <!-- AIDL requires a permanently attached default output, and the
+             console has no speaker. This bus stands for "nothing connected"
+             and drops the audio routed to it. -->
+        <devicePort tagName="Silence" type="AUDIO_DEVICE_OUT_BUS" role="sink"
+                    address="silence">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </devicePort>
+        <!-- Connected by WiredAccessoryManager from the HDA HDMI jack. -->
+        <devicePort tagName="HDMI" type="AUDIO_DEVICE_OUT_HDMI" role="sink">
             <profile format="AUDIO_FORMAT_PCM_16_BIT"
                      samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </devicePort>
     </devicePorts>
     <routes>
-        <route type="mix" sink="HDMI PCM" sources="primary output"/>
+        <route type="mix" sink="Silence" sources="primary output"/>
+        <route type="mix" sink="HDMI" sources="primary output"/>
     </routes>
 </module>

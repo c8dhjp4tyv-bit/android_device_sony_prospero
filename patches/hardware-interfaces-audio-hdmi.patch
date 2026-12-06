@@ -1,0 +1,156 @@
+diff --git a/audio/aidl/default/ModulePrimary.cpp b/audio/aidl/default/ModulePrimary.cpp
+index 9e4e9e7575..5e57bb3074 100644
+--- a/audio/aidl/default/ModulePrimary.cpp
++++ b/audio/aidl/default/ModulePrimary.cpp
+@@ -37,6 +37,7 @@ using aidl::android::media::audio::common::AudioInputFlags;
+ using aidl::android::media::audio::common::AudioIoFlags;
+ using aidl::android::media::audio::common::AudioOffloadInfo;
+ using aidl::android::media::audio::common::AudioOutputFlags;
++using aidl::android::media::audio::common::AudioDeviceDescription;
+ using aidl::android::media::audio::common::AudioPort;
+ using aidl::android::media::audio::common::AudioPortConfig;
+ using aidl::android::media::audio::common::AudioPortExt;
+@@ -125,6 +126,21 @@ ndk::ScopedAStatus ModulePrimary::createOutputStream(
+                                                   offloadInfo);
+ }
+ 
++// HDMI sinks are hotplugged; their port profiles come from the configuration.
++ndk::ScopedAStatus ModulePrimary::populateConnectedDevicePort(AudioPort* audioPort,
++                                                              int32_t nextPortId) {
++    if (audioPort->ext.getTag() == AudioPortExt::Tag::device &&
++        audioPort->ext.get<AudioPortExt::Tag::device>().device.type.connection ==
++                AudioDeviceDescription::CONNECTION_HDMI) {
++        if (!StreamPrimary::isHdmiConnected()) {
++            LOG(ERROR) << __func__ << ": no HDMI sink is attached";
++            return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
++        }
++        return ndk::ScopedAStatus::ok();
++    }
++    return Module::populateConnectedDevicePort(audioPort, nextPortId);
++}
++
+ ndk::ScopedAStatus ModulePrimary::createMmapBuffer(const AudioPortConfig& portConfig,
+                                                    int32_t bufferSizeFrames, int32_t frameSizeBytes,
+                                                    MmapBufferDescriptor* desc) {
+diff --git a/audio/aidl/default/include/core-impl/ModulePrimary.h b/audio/aidl/default/include/core-impl/ModulePrimary.h
+index 0d2bf67c26..965444b658 100644
+--- a/audio/aidl/default/include/core-impl/ModulePrimary.h
++++ b/audio/aidl/default/include/core-impl/ModulePrimary.h
+@@ -50,6 +50,9 @@ class ModulePrimary final : public Module {
+     ndk::ScopedAStatus createMmapBuffer(
+             const ::aidl::android::media::audio::common::AudioPortConfig& portConfig,
+             int32_t bufferSizeFrames, int32_t frameSizeBytes, MmapBufferDescriptor* desc) override;
++    ndk::ScopedAStatus populateConnectedDevicePort(
++            ::aidl::android::media::audio::common::AudioPort* audioPort,
++            int32_t nextPortId) override;
+     int32_t getNominalLatencyMs(
+             const ::aidl::android::media::audio::common::AudioPortConfig& portConfig) override;
+ 
+diff --git a/audio/aidl/default/include/core-impl/StreamPrimary.h b/audio/aidl/default/include/core-impl/StreamPrimary.h
+index 87dcc3b166..8b6e305f3b 100644
+--- a/audio/aidl/default/include/core-impl/StreamPrimary.h
++++ b/audio/aidl/default/include/core-impl/StreamPrimary.h
+@@ -46,6 +46,9 @@ class StreamPrimary : public StreamAlsaMonoPipe {
+     // Overridden methods of 'StreamCommonImpl', called on a Binder thread.
+     ndk::ScopedAStatus setConnectedDevices(const ConnectedDevices& devices) override;
+ 
++    // Whether an HDMI output of an HDA sound card has a sink attached.
++    static bool isHdmiConnected();
++
+   protected:
+     std::vector<alsa::DeviceProfile> getDeviceProfiles() override;
+     bool isStubStream();
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index ac0d3020c7..949fad6990 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -24,6 +24,7 @@
+ #include <audio_utils/clock.h>
+ #include <error/Result.h>
+ #include <error/expected_utils.h>
++#include <tinyalsa/asoundlib.h>
+ 
+ #include "core-impl/StreamPrimary.h"
+ 
+@@ -39,6 +40,37 @@ using android::base::GetBoolProperty;
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
++namespace {
++
++// HDA HDMI codecs expose an "HDMI/DP,pcm=N Jack" control for each output,
++// set while a sink is attached to it.
++std::optional<std::pair<int, int>> findConnectedHdmiPcm() {
++    constexpr int kMaxCards = 8;
++    for (int card = 0; card < kMaxCards; card++) {
++        struct mixer* mixer = mixer_open(card);
++        if (mixer == nullptr) continue;
++        std::optional<std::pair<int, int>> found;
++        for (unsigned int i = 0; i < mixer_get_num_ctls(mixer) && !found; i++) {
++            struct mixer_ctl* ctl = mixer_get_ctl(mixer, i);
++            int pcm;
++            if (sscanf(mixer_ctl_get_name(ctl), "HDMI/DP,pcm=%d Jack", &pcm) == 1 &&
++                mixer_ctl_get_value(ctl, 0) == 1) {
++                found = std::make_pair(card, pcm);
++            }
++        }
++        mixer_close(mixer);
++        if (found) return found;
++    }
++    return std::nullopt;
++}
++
++}  // namespace
++
++// static
++bool StreamPrimary::isHdmiConnected() {
++    return findConnectedHdmiPcm().has_value();
++}
++
+ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+     : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/),
+       mIsAsynchronous(!!getContext().getAsyncCallback()),
+@@ -94,6 +126,16 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+ 
+ ::android::status_t StreamPrimary::transfer(void* buffer, size_t frameCount,
+                                             size_t* actualFrameCount, int32_t* latencyMs) {
++    bool deviceChanged;
++    {
++        std::lock_guard l(mLock);
++        deviceChanged = mAlsaDeviceId != mCurrAlsaDeviceId;
++    }
++    if (deviceChanged) {
++        // Rerouted while running, e.g. to a hotplugged HDMI sink.
++        RETURN_STATUS_IF_ERROR(standby());
++        RETURN_STATUS_IF_ERROR(start());
++    }
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
+     }
+@@ -177,7 +219,16 @@ bool StreamPrimary::isStubStream() {
+ // static
+ StreamPrimary::AlsaDeviceId StreamPrimary::getCardAndDeviceId(
+         const std::vector<AudioDevice>& devices) {
+-    if (devices.empty() || devices[0].address.getTag() != AudioDeviceAddress::id) {
++    if (devices.empty()) {
++        return kDefaultCardAndDeviceId;
++    }
++    // Hotplugged HDMI sinks are connected without an ALSA address.
++    if (devices[0].type.connection == AudioDeviceDescription::CONNECTION_HDMI &&
++        (devices[0].address.getTag() != AudioDeviceAddress::id ||
++         devices[0].address.get<AudioDeviceAddress::id>().find("CARD_") == std::string::npos)) {
++        if (auto pcm = findConnectedHdmiPcm(); pcm.has_value()) return *pcm;
++    }
++    if (devices[0].address.getTag() != AudioDeviceAddress::id) {
+         return kDefaultCardAndDeviceId;
+     }
+     std::string deviceAddress = devices[0].address.get<AudioDeviceAddress::id>();
+@@ -206,6 +257,8 @@ bool StreamPrimary::useStubStream(
+                device.type.connection == AudioDeviceDescription::CONNECTION_BUS /*deprecated */;
+     }
+     return kSimulateOutput || device.type.type == AudioDeviceType::OUT_TELEPHONY_TX ||
++           // AUDIO_DEVICE_OUT_BUS: a device with no connection type.
++           (device.type.type == AudioDeviceType::OUT_DEVICE && device.type.connection.empty()) ||
+            device.type.connection == AudioDeviceDescription::CONNECTION_BUS /*deprecated*/;
+ }
+ 

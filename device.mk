@@ -6,8 +6,8 @@
 LOCAL_PATH := device/sony/prospero
 
 ## Audio
-# Keep the reference AIDL audio modules, with a Prospero-specific primary route
-# to the built-in HDMI PCM exposed by the PS5 kernel.
+# The reference AIDL audio modules: HDMI is an external output connected from
+# the HDA jack, with a silent attached bus as the default device.
 PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
 PS5_AUDIO_REFERENCE := device/google/cuttlefish/shared/config/audio/policy
 
@@ -20,7 +20,8 @@ PRODUCT_COPY_FILES += \
     $(PS5_AUDIO_REFERENCE)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml
 
 PRODUCT_PACKAGES += \
-    com.android.hardware.audio
+    com.android.hardware.audio \
+    Ps5AudioOverlay
 
 ## Bluetooth
 # The internal USB controller is brought up by btusb; the AIDL HAL uses
