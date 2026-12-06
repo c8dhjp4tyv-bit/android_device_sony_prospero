@@ -1,0 +1,15 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_binary {
+    name: "android.hardware.health-service.prospero",
+    defaults: ["libhealth_aidl_impl_user"],
+    relative_install_path: "hw",
+    init_rc: ["android.hardware.health-service.prospero.rc"],
+    vintf_fragments: ["android.hardware.health-service.prospero.xml"],
+    vendor: true,
+    static_libs: ["libhealth_aidl_impl"],
+    srcs: ["service.cpp"],
+}

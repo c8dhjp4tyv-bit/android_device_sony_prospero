@@ -104,16 +104,19 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     android.hardware.power-service.prospero
 
-## Software HALs
-# So that system_server can start without a TEE or vendor hardware.
+## Health
 PRODUCT_PACKAGES += \
-    android.hardware.health-service.example \
-    android.hardware.lights-service.example \
+    android.hardware.health-service.prospero
+
+## Security
+# The console has no TEE that Android can use.
+PRODUCT_PACKAGES += \
     android.hardware.security.keymint-service \
-    android.hardware.usb-service.example \
-    com.android.hardware.gatekeeper.nonsecure \
-    com.android.hardware.thermal \
-    com.android.hardware.vibrator
+    com.android.hardware.gatekeeper.nonsecure
+
+## Thermal
+PRODUCT_PACKAGES += \
+    android.hardware.thermal-service.prospero
 
 ## TV
 PRODUCT_COPY_FILES += \

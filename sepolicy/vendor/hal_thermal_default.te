@@ -1,0 +1,9 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# SoC and fan readings of the EMC, the GPU temperature and the
+# ps5_gpufreq temperature limit.
+r_dir_file(hal_thermal_default, sysfs_thermal)
+r_dir_file(hal_thermal_default, sysfs_gpu)
