@@ -1,1 +1,10 @@
-[]
+[
+    {
+        "repository": "android_external_ffmpeg",
+        "target_path": "external/ffmpeg"
+    },
+    {
+        "repository": "android_kernel_sony_prospero",
+        "target_path": "kernel/sony/prospero"
+    }
+]
