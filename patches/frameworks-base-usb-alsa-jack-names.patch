@@ -1,0 +1,148 @@
+diff --git a/services/core/jni/com_android_server_UsbAlsaJackDetector.cpp b/services/core/jni/com_android_server_UsbAlsaJackDetector.cpp
+index 436ac1b253b1..ca3c5f6e2ad4 100644
+--- a/services/core/jni/com_android_server_UsbAlsaJackDetector.cpp
++++ b/services/core/jni/com_android_server_UsbAlsaJackDetector.cpp
+@@ -33,30 +33,35 @@
+ 
+ #define DRIVER_NAME "/dev/usb_accessory"
+ 
+-#define USB_IN_JACK_SUFFIX "Input Jack"
+-#define USB_OUT_JACK_SUFFIX "Output Jack"
++// USB Audio Class connector controls, and the standard ALSA jack names used
++// by kernel jack-detection quirks.
++static const char* const USB_IN_JACK_SUFFIXES[] = {"Input Jack", "Mic Jack", nullptr};
++static const char* const USB_OUT_JACK_SUFFIXES[] = {"Output Jack", "Headphone Jack", nullptr};
+ 
+ namespace android
+ {
+ 
+-static struct mixer_ctl* find_mixer_with_suffix(struct mixer* card_mixer, const char* suffix) {
++static struct mixer_ctl* find_mixer_with_suffix(struct mixer* card_mixer,
++                                               const char* const suffixes[]) {
+     int id = 0;
+     struct mixer_ctl* ctl;
+     while ((ctl = mixer_get_ctl(card_mixer, id++)) != NULL) {
+         const char* name = mixer_ctl_get_name(ctl);
+-        if (android::base::EndsWith(name, suffix)) {
+-          return ctl;
++        for (const char* const* suffix = suffixes; *suffix != nullptr; suffix++) {
++            if (android::base::EndsWith(name, *suffix)) {
++                return ctl;
++            }
+         }
+     }
+     return NULL;
+ }
+ 
+-static jboolean is_jack_connected(jint card, const char* suffix) {
++static jboolean is_jack_connected(jint card, const char* const suffixes[]) {
+   struct mixer* card_mixer = mixer_open(card);
+   if (card_mixer == NULL) {
+     return true;
+   }
+-  struct mixer_ctl* ctl = find_mixer_with_suffix(card_mixer, suffix);
++  struct mixer_ctl* ctl = find_mixer_with_suffix(card_mixer, suffixes);
+   if (!ctl) {
+     return true;
+   }
+@@ -70,7 +75,8 @@ static jboolean is_jack_connected(jint card, const char* suffix) {
+ 
+ static jboolean android_server_UsbAlsaJackDetector_hasJackDetect(JNIEnv* /* env */,
+                                                                  jobject /* thiz */,
+-                                                                 jint card)
++                                                                 jint card,
++                                                                 jboolean outputOnly)
+ {
+     struct mixer* card_mixer = mixer_open(card);
+     if (card_mixer == NULL) {
+@@ -78,8 +84,9 @@ static jboolean android_server_UsbAlsaJackDetector_hasJackDetect(JNIEnv* /* env
+     }
+ 
+     jboolean has_jack = false;
+-    if ((find_mixer_with_suffix(card_mixer, USB_IN_JACK_SUFFIX) != NULL) ||
+-            (find_mixer_with_suffix(card_mixer, USB_OUT_JACK_SUFFIX) != NULL)) {
++    if ((find_mixer_with_suffix(card_mixer, USB_OUT_JACK_SUFFIXES) != NULL) ||
++            (!outputOnly &&
++             find_mixer_with_suffix(card_mixer, USB_IN_JACK_SUFFIXES) != NULL)) {
+         has_jack = true;
+     }
+     mixer_close(card_mixer);
+@@ -90,14 +97,14 @@ static jboolean android_server_UsbAlsaJackDetector_inputJackConnected(JNIEnv* /*
+                                                                       jobject /* thiz */,
+                                                                       jint card)
+ {
+-    return is_jack_connected(card, USB_IN_JACK_SUFFIX);
++    return is_jack_connected(card, USB_IN_JACK_SUFFIXES);
+ }
+ 
+ static jboolean android_server_UsbAlsaJackDetector_outputJackConnected(JNIEnv* /* env */,
+                                                                        jobject /* thiz */,
+                                                                        jint card)
+ {
+-    return is_jack_connected(card, USB_OUT_JACK_SUFFIX);
++    return is_jack_connected(card, USB_OUT_JACK_SUFFIXES);
+ }
+ 
+ static void android_server_UsbAlsaJackDetector_jackDetect(JNIEnv* env,
+@@ -134,7 +141,7 @@ static void android_server_UsbAlsaJackDetector_jackDetect(JNIEnv* env,
+ }
+ 
+ static const JNINativeMethod method_table[] = {
+-    { "nativeHasJackDetect", "(I)Z", (void*)android_server_UsbAlsaJackDetector_hasJackDetect },
++    { "nativeHasJackDetect", "(IZ)Z", (void*)android_server_UsbAlsaJackDetector_hasJackDetect },
+     { "nativeInputJackConnected",     "(I)Z",
+             (void*)android_server_UsbAlsaJackDetector_inputJackConnected },
+     { "nativeOutputJackConnected",    "(I)Z",
+diff --git a/services/usb/java/com/android/server/usb/UsbAlsaJackDetector.java b/services/usb/java/com/android/server/usb/UsbAlsaJackDetector.java
+index 3b822ca7d224..e8c912bb0d73 100644
+--- a/services/usb/java/com/android/server/usb/UsbAlsaJackDetector.java
++++ b/services/usb/java/com/android/server/usb/UsbAlsaJackDetector.java
+@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
+ public final class UsbAlsaJackDetector implements Runnable {
+     private static final String TAG = "UsbAlsaJackDetector";
+ 
+-    private static native boolean nativeHasJackDetect(int card);
++    private static native boolean nativeHasJackDetect(int card, boolean outputOnly);
+     private native boolean nativeJackDetect(int card);
+     private native boolean nativeOutputJackConnected(int card);
+     private native boolean nativeInputJackConnected(int card);
+@@ -44,7 +44,7 @@ public final class UsbAlsaJackDetector implements Runnable {
+      * @returns UsbAlsaJackDetector if jack detect is supported, or null.
+      */
+     public static UsbAlsaJackDetector startJackDetect(UsbAlsaDevice device) {
+-        if (!nativeHasJackDetect(device.getCardNum())) {
++        if (!nativeHasJackDetect(device.getCardNum(), false /* outputOnly */)) {
+             return null;
+         }
+         UsbAlsaJackDetector jackDetector = new UsbAlsaJackDetector(device);
+@@ -55,6 +55,11 @@ public final class UsbAlsaJackDetector implements Runnable {
+         return jackDetector;
+     }
+ 
++    /** @return true if the given ALSA card reports output jack state. */
++    static boolean hasOutputJackDetect(int card) {
++        return nativeHasJackDetect(card, true /* outputOnly */);
++    }
++
+     public boolean isInputJackConnected() {
+         return nativeInputJackConnected(mAlsaDevice.getCardNum());
+     }
+diff --git a/services/usb/java/com/android/server/usb/UsbAlsaManager.java b/services/usb/java/com/android/server/usb/UsbAlsaManager.java
+index 5929af732dc8..8e4146c839a1 100644
+--- a/services/usb/java/com/android/server/usb/UsbAlsaManager.java
++++ b/services/usb/java/com/android/server/usb/UsbAlsaManager.java
+@@ -341,9 +341,12 @@ public final class UsbAlsaManager {
+         boolean hasInput = parser.hasInput()
+                 && !isDeviceDenylisted(usbDevice.getVendorId(), usbDevice.getProductId(),
+                         USB_DENYLIST_INPUT);
++        // A denylisted controller is only used for output while headphones are
++        // plugged into it, which needs its card to report the jack.
+         boolean hasOutput = parser.hasOutput()
+-                && !isDeviceDenylisted(usbDevice.getVendorId(), usbDevice.getProductId(),
+-                        USB_DENYLIST_OUTPUT);
++                && (!isDeviceDenylisted(usbDevice.getVendorId(), usbDevice.getProductId(),
++                        USB_DENYLIST_OUTPUT)
++                        || UsbAlsaJackDetector.hasOutputJackDetect(cardRec.getCardNum()));
+         if (DEBUG) {
+             Slog.d(TAG, "hasInput: " + hasInput + " hasOutput:" + hasOutput);
+         }

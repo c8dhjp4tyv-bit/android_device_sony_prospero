@@ -4,4 +4,10 @@
 -->
 <manifest version="1.0" type="device" target-level="202604">
     <!-- HALs are declared by their packages (minigbm fragments, hwcomposer and audio APEXes). -->
+    <!-- The reference audio HAL serves the USB module; its APEX leaves it undeclared. -->
+    <hal format="aidl">
+        <name>android.hardware.audio.core</name>
+        <version>4</version>
+        <fqname>IModule/usb</fqname>
+    </hal>
 </manifest>

@@ -9,7 +9,6 @@ LOCAL_PATH := device/sony/prospero
 # The reference AIDL audio modules: HDMI is an external output connected from
 # the HDA jack, with a silent attached bus as the default device.
 PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
-PS5_AUDIO_REFERENCE := device/google/cuttlefish/shared/config/audio/policy
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
@@ -17,11 +16,17 @@ PRODUCT_COPY_FILES += \
     $(PS5_AUDIO_COMMON)/bluetooth_with_le_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_with_le_audio_policy_configuration_7_0.xml \
     $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
     $(PS5_AUDIO_COMMON)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
-    $(PS5_AUDIO_REFERENCE)/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml
+    $(PS5_AUDIO_COMMON)/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml \
+    $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml
 
 PRODUCT_PACKAGES += \
     com.android.hardware.audio \
     Ps5AudioOverlay
+
+## USB
+# Host ports only; the console has no USB device mode.
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.usb.host.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.usb.host.xml
 
 ## Bluetooth
 # The internal USB controller is brought up by btusb; the AIDL HAL uses
