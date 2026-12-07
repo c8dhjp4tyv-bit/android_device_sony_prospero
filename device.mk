@@ -116,7 +116,7 @@ PRODUCT_VENDOR_PROPERTIES += \
 
 ## Init
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_RAMDISK)/fstab.ps5 \
+    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_RECOVERY)/root/first_stage_ramdisk/fstab.ps5 \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5 \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
@@ -161,12 +161,14 @@ PRODUCT_COPY_FILES += \
     external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
     external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
 
-# Built-in drivers load these before /vendor is mounted.
+# Built-in drivers load these before /vendor is mounted. The boot image
+# ramdisk is the recovery ramdisk (recovery as boot).
+PS5_RAMDISK_FIRMWARE := $(TARGET_COPY_OUT_RECOVERY)/root/lib/firmware
 PRODUCT_COPY_FILES += \
-    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db \
-    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/regulatory.db.p7s \
+    external/wireless-regdb/regulatory.db:$(PS5_RAMDISK_FIRMWARE)/regulatory.db \
+    external/wireless-regdb/regulatory.db.p7s:$(PS5_RAMDISK_FIRMWARE)/regulatory.db.p7s \
     $(foreach f,$(wildcard vendor/sony/prospero/proprietary/vendor/firmware/amdgpu/*.bin), \
-        $(f):$(TARGET_COPY_OUT_RAMDISK)/lib/firmware/amdgpu/$(notdir $(f)))
+        $(f):$(PS5_RAMDISK_FIRMWARE)/amdgpu/$(notdir $(f)))
 
 ## Wi-Fi
 # Client Wi-Fi uses nl80211 and the AIDL supplicant on the kernel-created wlan0.

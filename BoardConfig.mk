@@ -33,6 +33,9 @@ BOARD_BOOT_HEADER_VERSION := 1
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_BOOTIMAGE_PARTITION_SIZE := 134217728
 BOARD_KERNEL_PAGESIZE := 4096
+# Recovery lives in the boot image; the loader adds
+# androidboot.force_normal_boot=1 unless misc asks for recovery.
+BOARD_USES_RECOVERY_AS_BOOT := true
 TARGET_NO_RECOVERY := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/fstab.ps5
 BOARD_KERNEL_IMAGE_NAME := bzImage
