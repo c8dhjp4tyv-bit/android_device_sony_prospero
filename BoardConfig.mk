@@ -25,7 +25,8 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 
 ## Kernel
-# The fixed FAT bootstrap selects a standard boot image, then kexecs it.
+# The PS5 loader picks boot_a or boot_b and appends this to cmdline.txt;
+# see initramfs/README.md.
 BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware androidboot.hardware=ps5 androidboot.selinux=enforcing
 # x86 has no DTB; header v1 keeps kernel and ramdisk in one standard image.
 BOARD_BOOT_HEADER_VERSION := 1
@@ -45,7 +46,7 @@ BOARD_USES_METADATA_PARTITION := true
 ## Partitions
 AB_OTA_UPDATER := true
 AB_OTA_PARTITIONS += boot system system_ext product vendor
-# GPT: boot (FAT bootstrap), boot_a, boot_b, misc, metadata, super, userdata.
+# GPT: boot (FAT, loader files), boot_a, boot_b, misc, metadata, super, userdata.
 BOARD_FLASH_BLOCK_SIZE := 4096
 BOARD_PRODUCTIMAGE_FILE_SYSTEM_TYPE := ext4
 BOARD_SYSTEM_EXTIMAGE_FILE_SYSTEM_TYPE := ext4
