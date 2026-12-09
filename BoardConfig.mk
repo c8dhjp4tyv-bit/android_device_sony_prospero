@@ -38,6 +38,8 @@ BOARD_KERNEL_PAGESIZE := 4096
 BOARD_USES_RECOVERY_AS_BOOT := true
 TARGET_NO_RECOVERY := true
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/fstab.ps5
+# Minui draws 32-bit pixels; use the AMD primary plane's XRGB8888 format.
+TARGET_RECOVERY_PIXEL_FORMAT := BGRX_8888
 BOARD_KERNEL_IMAGE_NAME := bzImage
 TARGET_KERNEL_CONFIG := prospero_defconfig
 TARGET_KERNEL_SOURCE := kernel/sony/prospero
