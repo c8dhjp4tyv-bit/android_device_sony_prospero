@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <resources>
-    <!-- The PS5 loader has no bootloader mode to reboot into. -->
+    <!-- The PS5 loader has no bootloader mode, and without a USB device
+         controller fastbootd cannot reach a host. -->
     <string-array name="config_restartActionsList" translatable="false">
         <item>restart</item>
         <item>restart_recovery</item>
-        <item>restart_fastboot</item>
     </string-array>
 </resources>
