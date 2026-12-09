@@ -73,6 +73,7 @@ PRODUCT_COPY_FILES += \
 
 PRODUCT_PACKAGES += \
     Ps5DisplayOverlay \
+    Ps5LineageSdkOverlay \
     Ps5SettingsProviderOverlay
 
 PRODUCT_PROPERTY_OVERRIDES += \
