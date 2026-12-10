@@ -87,12 +87,9 @@ PRODUCT_VENDOR_PROPERTIES += \
 # GLES via ANGLE on Vulkan. Vulkan driver: RADV (vulkan.radv, built from
 # external/mesa3d with the ps5radv Soong modules); SwiftShader (vulkan.pastel)
 # stays installed as a fallback (set ro.hardware.vulkan=pastel).
-$(call soong_config_set_bool,minigbm,ps5_linear_drm,true)
-
 PRODUCT_PACKAGES += \
     android.hardware.graphics.allocator-service.minigbm \
     com.android.hardware.graphics.composer.drm_hwcomposer \
-    gralloc.minigbm \
     libEGL_angle \
     libGLESv1_CM_angle \
     libGLESv2_angle \
@@ -101,7 +98,6 @@ PRODUCT_PACKAGES += \
     vulkan.radv
 
 PRODUCT_PROPERTY_OVERRIDES += \
-    ro.hardware.gralloc=minigbm \
     ro.hardware.hwcomposer=drm
 
 # RADV exposes Vulkan 1.1 on Android builds.
