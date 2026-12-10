@@ -31,11 +31,17 @@ enum {
     PROSPERO_VIDEO_4K_MAX_AU = 8U << 20,
 };
 
+typedef enum ProsperoVideoPixelFormat {
+    PROSPERO_VIDEO_NV12,
+    PROSPERO_VIDEO_P010,
+} ProsperoVideoPixelFormat;
+
 /* Nonnegative return values are above; negative values are FFmpeg errors.
- * Calls for the same decoder must be serialized. Output is 8-bit NV12. */
+ * Calls for the same decoder must be serialized. Strides are in bytes. */
 typedef struct ProsperoAvcFrame {
     int width;
     int height;
+    ProsperoVideoPixelFormat pixel_format;
     int stride_y;
     int stride_uv;
     const uint8_t *y;

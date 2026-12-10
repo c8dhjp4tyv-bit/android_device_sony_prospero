@@ -23,15 +23,69 @@ index b74ed99..6bbe440 100644
  	&backend_i915,
  #endif
 diff --git a/dumb_driver.c b/dumb_driver.c
-index 98c9ba7..b15caba 100644
 --- a/dumb_driver.c
 +++ b/dumb_driver.c
-@@ -76,6 +76,10 @@ INIT_DUMB_DRIVER(synaptics)
+@@ -10,10 +10,10 @@
+ #include "drv_priv.h"
+ #include "util.h"
+ 
+-#define INIT_DUMB_DRIVER_WITH_NAME(driver, _name)                                                  \
++#define INIT_DUMB_DRIVER_WITH_INIT(driver, _name, _init)                                                  \
+ 	const struct backend backend_##driver = {                                                  \
+ 		.name = _name,                                                                     \
+-		.init = dumb_driver_init,                                                          \
++		.init = _init,                                                                      \
+ 		.bo_create = drv_dumb_bo_create,                                                   \
+ 		.bo_create_with_modifiers = dumb_bo_create_with_modifiers,                         \
+ 		.bo_destroy = drv_dumb_bo_destroy,                                                 \
+@@ -24,6 +24,9 @@
+ 		.resolve_format_and_use_flags = drv_resolve_format_and_use_flags_helper,           \
+ 	};
+ 
++#define INIT_DUMB_DRIVER_WITH_NAME(driver, name) \
++	INIT_DUMB_DRIVER_WITH_INIT(driver, name, dumb_driver_init)
++
+ #define INIT_DUMB_DRIVER(driver) INIT_DUMB_DRIVER_WITH_NAME(driver, #driver)
+ 
+ static const uint32_t scanout_render_formats[] = { DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888,
+@@ -33,7 +36,7 @@
+ static const uint32_t texture_only_formats[] = { DRM_FORMAT_R8, DRM_FORMAT_NV12, DRM_FORMAT_NV21,
+ 						 DRM_FORMAT_YVU420, DRM_FORMAT_YVU420_ANDROID };
+ 
+-static int dumb_driver_init(struct driver *drv)
++static int dumb_driver_init_formats(struct driver *drv, bool p010)
+ {
+ 	drv_add_combinations(drv, scanout_render_formats, ARRAY_SIZE(scanout_render_formats),
+ 			     &LINEAR_METADATA, BO_USE_RENDER_MASK | BO_USE_SCANOUT);
+@@ -50,7 +53,17 @@
+ 				   BO_USE_CAMERA_READ | BO_USE_CAMERA_WRITE);
+ 	drv_modify_combination(drv, DRM_FORMAT_NV21, &LINEAR_METADATA, BO_USE_HW_VIDEO_ENCODER);
+ 
++	if (p010)
++		drv_add_combinations(drv, (const uint32_t[]){ DRM_FORMAT_P010 }, 1,
++				     &LINEAR_METADATA,
++				     BO_USE_TEXTURE_MASK | BO_USE_HW_VIDEO_DECODER);
++
+ 	return drv_modify_linear_combinations(drv);
++}
++
++static int dumb_driver_init(struct driver *drv)
++{
++	return dumb_driver_init_formats(drv, false);
+ }
+ 
+ static int dumb_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint32_t height,
+@@ -76,6 +89,15 @@
  INIT_DUMB_DRIVER(udl)
  INIT_DUMB_DRIVER(vkms)
  
 +#ifndef DRV_AMDGPU
-+INIT_DUMB_DRIVER(amdgpu)
++static int amdgpu_dumb_driver_init(struct driver *drv)
++{
++	return dumb_driver_init_formats(drv, true);
++}
++
++INIT_DUMB_DRIVER_WITH_INIT(amdgpu, "amdgpu", amdgpu_dumb_driver_init)
 +#endif
 +
  #ifndef DRV_ROCKCHIP

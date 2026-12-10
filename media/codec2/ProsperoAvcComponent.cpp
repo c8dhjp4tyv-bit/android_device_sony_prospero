@@ -111,9 +111,18 @@ public:
             .withFields({C2F(size_, width).inRange(kMinDimension, maxWidth(info.codec), 2),
                          C2F(size_, height).inRange(kMinDimension, maxHeight(info.codec), 2)})
             .withSetter(SetPictureSize).build());
-        addParameter(DefineParam(pixel_, C2_PARAMKEY_PIXEL_FORMAT)
-            .withConstValue(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
-            .build());
+        if (info.codec == ProsperoDecoder::Hevc) {
+            addParameter(DefineParam(pixel_, C2_PARAMKEY_PIXEL_FORMAT)
+                .withDefault(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
+                .withFields({C2F(pixel_, value).oneOf({HAL_PIXEL_FORMAT_YCBCR_420_888,
+                                                     HAL_PIXEL_FORMAT_YCBCR_P010})})
+                .withSetter(Setter<C2StreamPixelFormatInfo::output>::StrictValueWithNoDeps)
+                .build());
+        } else {
+            addParameter(DefineParam(pixel_, C2_PARAMKEY_PIXEL_FORMAT)
+                .withConstValue(new C2StreamPixelFormatInfo::output(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
+                .build());
+        }
         switch (info.codec) {
         case ProsperoDecoder::Avc:
             addProfileLevels({C2Config::PROFILE_AVC_CONSTRAINED_BASELINE, C2Config::PROFILE_AVC_BASELINE,
@@ -126,7 +135,7 @@ public:
                               C2Config::LEVEL_AVC_4_1});
             break;
         case ProsperoDecoder::Hevc:
-            addProfileLevels({C2Config::PROFILE_HEVC_MAIN},
+            addProfileLevels({C2Config::PROFILE_HEVC_MAIN, C2Config::PROFILE_HEVC_MAIN_10},
                              {C2Config::LEVEL_HEVC_MAIN_1, C2Config::LEVEL_HEVC_MAIN_2,
                               C2Config::LEVEL_HEVC_MAIN_2_1, C2Config::LEVEL_HEVC_MAIN_3,
                               C2Config::LEVEL_HEVC_MAIN_3_1, C2Config::LEVEL_HEVC_MAIN_4,
@@ -226,22 +235,31 @@ private:
     std::shared_ptr<C2StreamColorAspectsInfo::output> color_;
 };
 
-// Gralloc may return planar YV12 or a layout with shared chroma storage.
-// C2GraphicView provides separate channel pointers and strides for both.
+uint32_t outputFormat(const ProsperoAvcFrame& frame) {
+    if (frame.pixel_format == PROSPERO_VIDEO_P010) return HAL_PIXEL_FORMAT_YCBCR_P010;
+    return HAL_PIXEL_FORMAT_YCBCR_420_888;
+}
+
+// Flexible 8-bit output can be planar or shared chroma; P010 uses 16-bit
+// little-endian words with the ten sample bits in the high positions.
 bool copyPlane(uint8_t* dst, const C2PlaneInfo& layout, const uint8_t* src,
-               int stride, int sourceStep, int cols, int rows) {
-    if (!dst || !src || layout.colInc <= 0 || layout.rowInc <= 0 ||
-        layout.allocatedDepth != 8 || layout.bitDepth != 8 ||
-        stride < 1 + (cols - 1) * sourceStep ||
-        static_cast<int64_t>(layout.rowInc) < 1 + static_cast<int64_t>(cols - 1) * layout.colInc) {
+               int stride, int sourceStep, int cols, int rows, int sampleBytes) {
+    const bool p010 = sampleBytes == 2;
+    if (!dst || !src || cols <= 0 || rows <= 0 || layout.colInc < sampleBytes ||
+        layout.rowInc <= 0 || layout.allocatedDepth != (p010 ? 16 : 8) ||
+        layout.bitDepth != (p010 ? 10 : 8) || layout.rightShift != (p010 ? 6 : 0) ||
+        stride < sampleBytes + (cols - 1) * sourceStep ||
+        static_cast<int64_t>(layout.rowInc) <
+                sampleBytes + static_cast<int64_t>(cols - 1) * layout.colInc) {
         return false;
     }
     for (int y = 0; y < rows; ++y) {
-        if (layout.colInc == 1 && sourceStep == 1) {
-            std::memcpy(dst, src, static_cast<size_t>(cols));
+        if (layout.colInc == sampleBytes && sourceStep == sampleBytes) {
+            std::memcpy(dst, src, static_cast<size_t>(cols) * sampleBytes);
         } else {
             for (int x = 0; x < cols; ++x) {
-                dst[static_cast<ptrdiff_t>(x) * layout.colInc] = src[x * sourceStep];
+                std::memcpy(dst + static_cast<ptrdiff_t>(x) * layout.colInc,
+                            src + x * sourceStep, sampleBytes);
             }
         }
         if (y + 1 < rows) {
@@ -440,6 +458,7 @@ private:
 
     void resetOutputInfo() {
         width_ = height_ = 0;
+        format_ = 0;
         codedColor_.reset();
         outputColor_.reset();
     }
@@ -506,10 +525,8 @@ private:
         std::shared_ptr<C2GraphicBlock> block;
         const uint32_t width = static_cast<uint32_t>(frame.width);
         const uint32_t height = static_cast<uint32_t>(frame.height);
-        // Prospero minigbm resolves flexible 4:2:0 to NV12. Its luma and
-        // interleaved chroma pitches are both compatible with GFX10 linear import.
-        c2_status_t status = pool->fetchGraphicBlock(width, height,
-            HAL_PIXEL_FORMAT_YCBCR_420_888,
+        const int sampleBytes = frame.pixel_format == PROSPERO_VIDEO_P010 ? 2 : 1;
+        c2_status_t status = pool->fetchGraphicBlock(width, height, outputFormat(frame),
             {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
         if (status != C2_OK) return status;
         if (!block) return C2_NO_MEMORY;
@@ -523,9 +540,12 @@ private:
             const auto v = C2PlanarLayout::PLANE_V;
             if (!data || layout.type != C2PlanarLayout::TYPE_YUV || layout.numPlanes < 3 ||
                 view.width() < width || view.height() < height ||
-                !copyPlane(data[y], layout.planes[y], frame.y, frame.stride_y, 1, frame.width, frame.height) ||
-                !copyPlane(data[u], layout.planes[u], frame.uv, frame.stride_uv, 2, frame.width / 2, frame.height / 2) ||
-                !copyPlane(data[v], layout.planes[v], frame.uv + 1, frame.stride_uv, 2, frame.width / 2, frame.height / 2)) {
+                !copyPlane(data[y], layout.planes[y], frame.y, frame.stride_y,
+                           sampleBytes, frame.width, frame.height, sampleBytes) ||
+                !copyPlane(data[u], layout.planes[u], frame.uv, frame.stride_uv,
+                           2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes) ||
+                !copyPlane(data[v], layout.planes[v], frame.uv + sampleBytes, frame.stride_uv,
+                           2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes)) {
                 return C2_CORRUPTED;
             }
         }
@@ -604,6 +624,15 @@ private:
                 width_ = frame.width;
                 height_ = frame.height;
             }
+            const C2StreamPixelFormatInfo::output format(0u, outputFormat(frame));
+            const bool formatChanged = info_.codec == ProsperoDecoder::Hevc && format_ != format.value;
+            if (formatChanged) {
+                auto copiedFormat = format;
+                std::vector<std::unique_ptr<C2SettingResult>> failures;
+                status = intf()->config_vb({&copiedFormat}, C2_MAY_BLOCK, &failures);
+                if (status != C2_OK) return status;
+                format_ = format.value;
+            }
             auto color = std::make_shared<C2StreamColorAspectsInfo::output>(0u);
             status = getFrameColor(frame, color.get());
             if (status != C2_OK) return status;
@@ -615,11 +644,12 @@ private:
             const bool colorChanged = outputColor_ != colorValues;
             outputColor_ = colorValues;
 
-            const auto complete = [buffer, size, changed, color, colorChanged](
+            const auto complete = [buffer, size, changed, format, formatChanged, color, colorChanged](
                     const std::unique_ptr<C2Work>& work, C2FrameData::flags_t flags) {
                 auto& out = work->worklets.front()->output;
                 fill(*work, out, flags, buffer);
                 if (changed) out.configUpdate.push_back(C2Param::Copy(size));
+                if (formatChanged) out.configUpdate.push_back(C2Param::Copy(format));
                 if (colorChanged) out.configUpdate.push_back(C2Param::Copy(*color));
                 work->result = C2_OK;
                 work->workletsProcessed = 1;
@@ -673,6 +703,7 @@ private:
     std::optional<std::array<uint32_t, 4>> outputColor_;
     int width_ = 0;
     int height_ = 0;
+    uint32_t format_ = 0;
     bool allowCsd_ = true;
     bool receivingCsd_ = false;
     bool failed_ = false;
