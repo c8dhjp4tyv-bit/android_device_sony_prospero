@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+service vendor.media.c2-prospero /vendor/bin/hw/android.hardware.media.c2-service.prospero
+    class hal
+    interface aidl android.hardware.media.c2.IComponentStore/default
+    user mediacodec
+    group mediacodec
+    task_profiles ProcessCapacityHigh
+    # A codec process has no shader cache directory.
+    setenv MESA_SHADER_CACHE_DISABLE true

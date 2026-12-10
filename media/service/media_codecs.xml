@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<MediaCodecs>
+    <Decoders>
+        <MediaCodec name="c2.prospero.avc.decoder" type="video/avc" rank="256">
+            <Limit name="size" min="64x64" max="1920x1080" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="16-8160" />
+            <Limit name="blocks-per-second" range="16-244800" />
+            <Limit name="bitrate" range="1-40000000" />
+            <Limit name="concurrent-instances" max="2" />
+        </MediaCodec>
+    </Decoders>
+</MediaCodecs>

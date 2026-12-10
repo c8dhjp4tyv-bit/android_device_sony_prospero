@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Additional x86_64 calls observed for Vulkan Video, libdrm and their workers.
+# The platform Codec2 policy, including its crash_dump include, is loaded first.
+access: 1
+arch_prctl: 1
+brk: 1
+clock_nanosleep: 1
+dup3: 1
+epoll_create1: 1
+epoll_ctl: 1
+epoll_pwait: 1
+epoll_wait: 1
+eventfd2: 1
+fallocate: 1
+fcntl: 1
+flock: 1
+getcwd: 1
+getegid: 1
+geteuid: 1
+getgid: 1
+poll: 1
+prlimit64: 1
+rseq: 1
+sched_getaffinity: 1
+sched_getparam: 1
+sched_getscheduler: 1
+sched_setaffinity: 1
+sendmsg: 1
+set_robust_list: 1

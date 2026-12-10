@@ -42,7 +42,10 @@ PRODUCT_PRODUCT_PROPERTIES += \
     bluetooth.profile.hid.host.enabled=true
 
 ## Codec2
-# The software Codec2 store registers over AIDL; HIDL discovery is unavailable.
+# The vendor AVC decoder and the platform software store both use AIDL.
+PRODUCT_PACKAGES += \
+    android.hardware.media.c2-service.prospero
+
 PRODUCT_VENDOR_PROPERTIES += \
     media.c2.hal.selection=aidl
 

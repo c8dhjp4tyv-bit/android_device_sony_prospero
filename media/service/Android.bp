@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+
+cc_binary {
+    name: "android.hardware.media.c2-service.prospero",
+    vendor: true,
+    compile_multilib: "64",
+    enabled: false,
+    arch: {
+        x86_64: { enabled: true },
+    },
+    relative_install_path: "hw",
+    defaults: ["libcodec2-aidl-noisurface-defaults"],
+    srcs: ["ProsperoCodec2Service.cpp"],
+    static_libs: ["libcodec2_prospero_avc_component"],
+    shared_libs: [
+        "libavservices_minijail",
+        "libbase",
+        "libcodec2_soft_common",
+        "libdl",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+    ],
+    // Install the backend through Soong without making it a startup linker dependency.
+    required: [
+        "android.hardware.media.c2-default-seccomp_policy",
+        "libprospero_avc",
+        "prospero_codec2_seccomp_policy",
+        "prospero_media_codecs",
+    ],
+    init_rc: ["android.hardware.media.c2-service.prospero.rc"],
+    vintf_fragments: ["manifest_media_c2_prospero.xml"],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+prebuilt_etc {
+    name: "prospero_codec2_seccomp_policy",
+    vendor: true,
+    sub_dir: "seccomp_policy",
+    filename_from_src: true,
+    src: "android.hardware.media.c2-prospero.policy",
+}
+
+prebuilt_etc {
+    name: "prospero_media_codecs",
+    vendor: true,
+    filename_from_src: true,
+    src: "media_codecs.xml",
+}
