@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+
+cc_library_shared {
+    name: "libprospero_avc",
+    vendor: true,
+    compile_multilib: "64",
+    enabled: false,
+    arch: {
+        x86_64: { enabled: true },
+    },
+    srcs: ["prospero_avc.c"],
+    header_libs: ["vulkan_headers"],
+    shared_libs: [
+        "libavcodec",
+        "libavutil",
+        "libvulkan",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_static {
+    name: "libcodec2_prospero_avc_component",
+    vendor: true,
+    defaults: ["libcodec2-impl-defaults"],
+    compile_multilib: "64",
+    enabled: false,
+    arch: {
+        x86_64: { enabled: true },
+    },
+    srcs: ["codec2/ProsperoAvcComponent.cpp"],
+    export_include_dirs: ["codec2"],
+    local_include_dirs: ["."],
+    header_libs: ["libnativewindow_headers"],
+    shared_libs: [
+        "libcodec2_soft_common",
+        "libdl",
+        "libsfplugin_ccodec_utils",
+        "libstagefright_foundation",
+    ],
+    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
