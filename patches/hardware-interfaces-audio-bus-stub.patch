@@ -1,0 +1,12 @@
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -257,6 +257,8 @@
+                device.type.connection == AudioDeviceDescription::CONNECTION_BUS /*deprecated */;
+     }
+     return kSimulateOutput || device.type.type == AudioDeviceType::OUT_TELEPHONY_TX ||
++           // AUDIO_DEVICE_OUT_BUS: a device with no connection type.
++           (device.type.type == AudioDeviceType::OUT_DEVICE && device.type.connection.empty()) ||
+            device.type.connection == AudioDeviceDescription::CONNECTION_BUS /*deprecated*/;
+ }
+ 
