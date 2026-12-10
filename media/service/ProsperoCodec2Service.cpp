@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "ProsperoAvcComponent.h"
+#include "ProsperoEncoderComponent.h"
 
 #include <C2PlatformSupport.h>
 #include <android-base/logging.h>
@@ -34,6 +35,11 @@ public:
     c2_status_t createComponent(C2String name, std::shared_ptr<C2Component>* component) override {
         if (!component) return C2_BAD_VALUE;
         component->reset();
+        if (name == android::kProsperoAvcEncoderName || name == android::kProsperoHevcEncoderName) {
+            *component = android::makeProsperoEncoderComponent(
+                    name == android::kProsperoHevcEncoderName, 0, reflector_);
+            return *component ? C2_OK : C2_NO_MEMORY;
+        }
         for (const auto& decoder : android::kProsperoDecoders) {
             if (name != decoder.name) continue;
             *component = android::makeProsperoDecoderComponent(decoder, 0, reflector_);
@@ -45,6 +51,11 @@ public:
     c2_status_t createInterface(C2String name, std::shared_ptr<C2ComponentInterface>* intf) override {
         if (!intf) return C2_BAD_VALUE;
         intf->reset();
+        if (name == android::kProsperoAvcEncoderName || name == android::kProsperoHevcEncoderName) {
+            *intf = android::makeProsperoEncoderInterface(
+                    name == android::kProsperoHevcEncoderName, 0, reflector_);
+            return *intf ? C2_OK : C2_NO_MEMORY;
+        }
         for (const auto& decoder : android::kProsperoDecoders) {
             if (name != decoder.name) continue;
             *intf = android::makeProsperoDecoderInterface(decoder, 0, reflector_);
@@ -65,6 +76,8 @@ public:
             traits->owner = kInstance;
             components.push_back(traits);
         }
+        components.push_back(encoderTraits(android::kProsperoAvcEncoderName, "video/avc"));
+        components.push_back(encoderTraits(android::kProsperoHevcEncoderName, "video/hevc"));
         return components;
     }
 
@@ -96,6 +109,18 @@ public:
     }
 
 private:
+    static std::shared_ptr<const C2Component::Traits> encoderTraits(const char* name,
+                                                                   const char* mediaType) {
+        auto traits = std::make_shared<C2Component::Traits>();
+        traits->name = name;
+        traits->domain = C2Component::DOMAIN_VIDEO;
+        traits->kind = C2Component::KIND_ENCODER;
+        traits->rank = kHardwareRank;
+        traits->mediaType = mediaType;
+        traits->owner = kInstance;
+        return traits;
+    }
+
     std::shared_ptr<C2ComponentStore> platform_;
     std::shared_ptr<C2ReflectorHelper> reflector_;
 };

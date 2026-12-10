@@ -9,9 +9,12 @@ cc_binary {
         x86_64: { enabled: true },
     },
     relative_install_path: "hw",
-    defaults: ["libcodec2-aidl-noisurface-defaults"],
+    defaults: ["libcodec2-aidl-V2-defaults"],
     srcs: ["ProsperoCodec2Service.cpp"],
-    static_libs: ["libcodec2_prospero_avc_component"],
+    static_libs: [
+        "libcodec2_prospero_avc_component",
+        "libcodec2_prospero_encoder_component",
+    ],
     shared_libs: [
         "libavservices_minijail",
         "libbase",
@@ -20,10 +23,11 @@ cc_binary {
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
     ],
-    // Install the backend through Soong without making it a startup linker dependency.
+    // Install the backends without making them startup linker dependencies.
     required: [
         "android.hardware.media.c2-default-seccomp_policy",
         "libprospero_avc",
+        "libprospero_encoder",
         "prospero_codec2_seccomp_policy",
         "prospero_media_codecs",
     ],

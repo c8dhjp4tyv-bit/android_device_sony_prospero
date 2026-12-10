@@ -1,6 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <MediaCodecs>
+    <Encoders>
+        <MediaCodec name="c2.prospero.avc.encoder" type="video/avc" rank="256">
+            <Limit name="size" min="128x128" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="64-8160" />
+            <Limit name="blocks-per-second" range="64-244800" />
+            <Limit name="frame-rate" range="1-30" />
+            <Limit name="bitrate" range="16000-12000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="bitrate-modes" value="VBR,CBR" />
+        </MediaCodec>
+        <MediaCodec name="c2.prospero.hevc.encoder" type="video/hevc" rank="256">
+            <Limit name="size" min="144x128" max="1920x1088" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="72-8160" />
+            <Limit name="blocks-per-second" range="72-244800" />
+            <Limit name="frame-rate" range="1-30" />
+            <Limit name="bitrate" range="16000-12000000" />
+            <Limit name="concurrent-instances" max="1" />
+            <Feature name="bitrate-modes" value="VBR,CBR" />
+        </MediaCodec>
+    </Encoders>
     <Decoders>
         <MediaCodec name="c2.prospero.avc.decoder" type="video/avc" rank="256">
             <Limit name="size" min="64x64" max="1920x1088" />
