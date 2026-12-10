@@ -30,7 +30,7 @@ PRODUCT_COPY_FILES += \
 
 ## Bluetooth
 # The internal USB controller is brought up by btusb; the AIDL HAL uses
-# the Linux HCI user channel. Requires the Prospero Bluetooth kernel fragment.
+# the Linux HCI user channel.
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml
@@ -39,7 +39,13 @@ PRODUCT_PACKAGES += \
     android.hardware.bluetooth-service.default
 
 PRODUCT_PRODUCT_PROPERTIES += \
+    bluetooth.profile.a2dp.source.enabled=true \
+    bluetooth.profile.avrcp.target.enabled=true \
     bluetooth.profile.hid.host.enabled=true
+
+# A2DP is encoded by the Bluetooth stack, not offloaded to the controller.
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.bluetooth.a2dp_offload.supported=false
 
 ## Codec2
 # The vendor AVC decoder and the platform software store both use AIDL.
