@@ -3,7 +3,7 @@
 <MediaCodecs>
     <Decoders>
         <MediaCodec name="c2.prospero.avc.decoder" type="video/avc" rank="256">
-            <Limit name="size" min="64x64" max="1920x1080" />
+            <Limit name="size" min="64x64" max="1920x1088" />
             <Limit name="alignment" value="2x2" />
             <Limit name="block-size" value="16x16" />
             <Limit name="block-count" range="16-8160" />
