@@ -35,7 +35,7 @@ enum {
     PROSPERO_ENCODE_MAX_GOP = 32768,
 };
 
-typedef struct {
+typedef struct ProsperoEncodeConfig {
     ProsperoEncodeCodec codec;
     ProsperoEncodeProfile profile;
     int level_idc;

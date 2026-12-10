@@ -168,7 +168,8 @@ private:
                           std::initializer_list<C2Config::level_t> levels) {
         addParameter(DefineParam(profile_, C2_PARAMKEY_PROFILE_LEVEL)
             .withDefault(new C2StreamProfileLevelInfo::input(0u, *profiles.begin(), *(levels.end() - 1)))
-            .withFields({C2F(profile_, profile).oneOf(profiles), C2F(profile_, level).oneOf(levels)})
+            .withFields({C2F(profile_, profile).oneOf(std::vector<uint32_t>(profiles.begin(), profiles.end())),
+                         C2F(profile_, level).oneOf(std::vector<uint32_t>(levels.begin(), levels.end()))})
             .withSetter(SetProfileLevel).build());
     }
 

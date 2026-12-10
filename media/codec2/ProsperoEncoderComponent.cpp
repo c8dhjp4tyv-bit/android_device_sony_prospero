@@ -24,7 +24,6 @@
 namespace android {
 namespace {
 
-using namespace C2Config;
 constexpr size_t kMaxPending = 8;
 std::atomic_bool gAvcInUse{false};
 std::atomic_bool gHevcInUse{false};
@@ -63,8 +62,8 @@ constexpr Level kHevcLevels[] = {
 };
 
 template<size_t N>
-std::vector<C2Config::level_t> levelValues(const Level (&levels)[N]) {
-    std::vector<C2Config::level_t> result;
+std::vector<uint32_t> levelValues(const Level (&levels)[N]) {
+    std::vector<uint32_t> result;
     for (const Level& level : levels) result.push_back(level.c2);
     return result;
 }
@@ -163,9 +162,9 @@ public:
                                                      PROSPERO_ENCODE_MAX_BITRATE)})
             .withSetter(Setter<decltype(*bitrate_)>::StrictValueWithNoDeps)
             .build());
-        const std::vector<C2Config::profile_t> profiles = hevc
-            ? std::vector<C2Config::profile_t>{PROFILE_HEVC_MAIN}
-            : std::vector<C2Config::profile_t>{PROFILE_AVC_CONSTRAINED_BASELINE, PROFILE_AVC_BASELINE,
+        const std::vector<uint32_t> profiles = hevc
+            ? std::vector<uint32_t>{PROFILE_HEVC_MAIN}
+            : std::vector<uint32_t>{PROFILE_AVC_CONSTRAINED_BASELINE, PROFILE_AVC_BASELINE,
                                               PROFILE_AVC_MAIN, PROFILE_AVC_HIGH};
         addParameter(DefineParam(profileLevel_, C2_PARAMKEY_PROFILE_LEVEL)
             .withDefault(new C2StreamProfileLevelInfo::output(0u,
