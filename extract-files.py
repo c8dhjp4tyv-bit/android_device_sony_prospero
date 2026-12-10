@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+import os
+import shutil
 import struct
 import zlib
 
@@ -54,6 +56,19 @@ module = ExtractUtilsModule(
     'sony',
     blob_fixups=blob_fixups,
 )
+
+
+def copy_firmware_license(ctx):
+    # The vendor tree is regenerated from scratch, but the AMD firmware
+    # license must ship with the firmware.
+    shutil.copy(
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), 'LICENSE.amdgpu'),
+        os.path.join(module.vendor_path, 'proprietary/vendor/firmware/amdgpu'),
+    )
+
+
+module.add_postprocess_fn(copy_firmware_license)
+
 
 if __name__ == '__main__':
     utils = ExtractUtils.device(module)
