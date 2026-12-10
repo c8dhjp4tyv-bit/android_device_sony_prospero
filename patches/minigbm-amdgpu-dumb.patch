@@ -1,0 +1,39 @@
+diff --git a/drv.c b/drv.c
+index b74ed99..6bbe440 100644
+--- a/drv.c
++++ b/drv.c
+@@ -28,9 +28,7 @@
+ #include "drv_priv.h"
+ #include "util.h"
+ 
+-#ifdef DRV_AMDGPU
+ extern const struct backend backend_amdgpu;
+-#endif
+ #ifdef DRV_I915
+ extern const struct backend backend_i915;
+ #endif
+@@ -62,9 +60,7 @@ extern const struct backend backend_vkms;
+ extern const struct backend backend_mock;
+ 
+ static const struct backend *drv_backend_list[] = {
+-#ifdef DRV_AMDGPU
+ 	&backend_amdgpu,
+-#endif
+ #ifdef DRV_I915
+ 	&backend_i915,
+ #endif
+diff --git a/dumb_driver.c b/dumb_driver.c
+index 98c9ba7..b15caba 100644
+--- a/dumb_driver.c
++++ b/dumb_driver.c
+@@ -76,6 +76,10 @@ INIT_DUMB_DRIVER(synaptics)
+ INIT_DUMB_DRIVER(udl)
+ INIT_DUMB_DRIVER(vkms)
+ 
++#ifndef DRV_AMDGPU
++INIT_DUMB_DRIVER(amdgpu)
++#endif
++
+ #ifndef DRV_ROCKCHIP
+ INIT_DUMB_DRIVER(rockchip)
+ #endif
