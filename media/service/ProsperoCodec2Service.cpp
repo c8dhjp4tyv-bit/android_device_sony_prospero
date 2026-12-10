@@ -34,28 +34,38 @@ public:
     c2_status_t createComponent(C2String name, std::shared_ptr<C2Component>* component) override {
         if (!component) return C2_BAD_VALUE;
         component->reset();
-        if (name != android::kProsperoAvcName) return C2_NOT_FOUND;
-        *component = android::makeProsperoAvcComponent(0, reflector_);
-        return *component ? C2_OK : C2_NO_MEMORY;
+        for (const auto& decoder : android::kProsperoDecoders) {
+            if (name != decoder.name) continue;
+            *component = android::makeProsperoDecoderComponent(decoder, 0, reflector_);
+            return *component ? C2_OK : C2_NO_MEMORY;
+        }
+        return C2_NOT_FOUND;
     }
 
     c2_status_t createInterface(C2String name, std::shared_ptr<C2ComponentInterface>* intf) override {
         if (!intf) return C2_BAD_VALUE;
         intf->reset();
-        if (name != android::kProsperoAvcName) return C2_NOT_FOUND;
-        *intf = android::makeProsperoAvcInterface(0, reflector_);
-        return *intf ? C2_OK : C2_NO_MEMORY;
+        for (const auto& decoder : android::kProsperoDecoders) {
+            if (name != decoder.name) continue;
+            *intf = android::makeProsperoDecoderInterface(decoder, 0, reflector_);
+            return *intf ? C2_OK : C2_NO_MEMORY;
+        }
+        return C2_NOT_FOUND;
     }
 
     std::vector<std::shared_ptr<const C2Component::Traits>> listComponents() override {
-        auto traits = std::make_shared<C2Component::Traits>();
-        traits->name = android::kProsperoAvcName;
-        traits->domain = C2Component::DOMAIN_VIDEO;
-        traits->kind = C2Component::KIND_DECODER;
-        traits->rank = kHardwareRank;
-        traits->mediaType = "video/avc";
-        traits->owner = kInstance;
-        return {traits};
+        std::vector<std::shared_ptr<const C2Component::Traits>> components;
+        for (const auto& decoder : android::kProsperoDecoders) {
+            auto traits = std::make_shared<C2Component::Traits>();
+            traits->name = decoder.name;
+            traits->domain = C2Component::DOMAIN_VIDEO;
+            traits->kind = C2Component::KIND_DECODER;
+            traits->rank = kHardwareRank;
+            traits->mediaType = decoder.mediaType;
+            traits->owner = kInstance;
+            components.push_back(traits);
+        }
+        return components;
     }
 
     c2_status_t copyBuffer(std::shared_ptr<C2GraphicBuffer>, std::shared_ptr<C2GraphicBuffer>) override {

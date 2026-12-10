@@ -9,12 +9,26 @@ class C2ReflectorHelper;
 
 namespace android {
 
-inline constexpr char kProsperoAvcName[] = "c2.prospero.avc.decoder";
+enum class ProsperoDecoder { Avc, Hevc, Vp9 };
 
-std::shared_ptr<C2Component> makeProsperoAvcComponent(
-        c2_node_id_t id, const std::shared_ptr<C2ReflectorHelper>& reflector);
-std::shared_ptr<C2ComponentInterface> makeProsperoAvcInterface(
-        c2_node_id_t id, const std::shared_ptr<C2ReflectorHelper>& reflector);
+struct ProsperoDecoderInfo {
+    ProsperoDecoder codec;
+    const char* name;
+    const char* mediaType;
+};
+
+inline constexpr ProsperoDecoderInfo kProsperoDecoders[] = {
+    {ProsperoDecoder::Avc, "c2.prospero.avc.decoder", "video/avc"},
+    {ProsperoDecoder::Hevc, "c2.prospero.hevc.decoder", "video/hevc"},
+    {ProsperoDecoder::Vp9, "c2.prospero.vp9.decoder", "video/x-vnd.on2.vp9"},
+};
+
+std::shared_ptr<C2Component> makeProsperoDecoderComponent(
+        const ProsperoDecoderInfo& info, c2_node_id_t id,
+        const std::shared_ptr<C2ReflectorHelper>& reflector);
+std::shared_ptr<C2ComponentInterface> makeProsperoDecoderInterface(
+        const ProsperoDecoderInfo& info, c2_node_id_t id,
+        const std::shared_ptr<C2ReflectorHelper>& reflector);
 
 }  // namespace android
 #endif

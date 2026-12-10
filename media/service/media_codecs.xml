@@ -11,5 +11,24 @@
             <Limit name="bitrate" range="1-40000000" />
             <Limit name="concurrent-instances" max="2" />
         </MediaCodec>
+        <!-- 4K at 30 fps in the copied 8-bit path, with a block-aligned coded extent. -->
+        <MediaCodec name="c2.prospero.hevc.decoder" type="video/hevc" rank="256">
+            <Limit name="size" min="64x64" max="4096x2176" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="16-34816" />
+            <Limit name="blocks-per-second" range="16-1044480" />
+            <Limit name="bitrate" range="1-25000000" />
+            <Limit name="concurrent-instances" max="2" />
+        </MediaCodec>
+        <MediaCodec name="c2.prospero.vp9.decoder" type="video/x-vnd.on2.vp9" rank="256">
+            <Limit name="size" min="64x64" max="4096x2176" />
+            <Limit name="alignment" value="2x2" />
+            <Limit name="block-size" value="16x16" />
+            <Limit name="block-count" range="16-34816" />
+            <Limit name="blocks-per-second" range="16-1044480" />
+            <Limit name="bitrate" range="1-60000000" />
+            <Limit name="concurrent-instances" max="2" />
+        </MediaCodec>
     </Decoders>
 </MediaCodecs>
