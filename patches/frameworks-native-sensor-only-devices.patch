@@ -1,7 +1,14 @@
-inputflinger: Keep sensor-only input devices closed until a sensor is enabled.
-The motion sensors of a connected DualSense report about 1,450 events per
-second and, read through EPOLLWAKEUP, kept the system from suspending.
+inputflinger: Keep sensor-only devices closed until a sensor is enabled
 
+Enabling an input device opens all of its event nodes, so the motion
+sensor node of a game controller is read even with no sensor enabled.
+A DualSense reports about 1,450 sensor events per second through
+EPOLLWAKEUP and keeps the system from suspending. Nodes with other
+input classes are never closed for their sensors.
+
+
+diff --git a/services/inputflinger/reader/mapper/SensorInputMapper.cpp b/services/inputflinger/reader/mapper/SensorInputMapper.cpp
+index 0d1d884..71d596b 100644
 --- a/services/inputflinger/reader/mapper/SensorInputMapper.cpp
 +++ b/services/inputflinger/reader/mapper/SensorInputMapper.cpp
 @@ -152,6 +152,19 @@ std::list<NotifyArgs> SensorInputMapper::reconfigure(nsecs_t when,
@@ -36,6 +43,24 @@ second and, read through EPOLLWAKEUP, kept the system from suspending.
      return InputMapper::reset(when);
  }
  
+@@ -359,11 +377,13 @@ void SensorInputMapper::disableSensor(InputDeviceSensorType sensorType) {
+         return;
+     }
+ 
+-    // Disable device
++    // Disable device. Its other input classes still need it open.
+     if (!mDeviceEnabled) {
+         mHardwareTimestamp = 0;
+         mPrevMscTime = 0;
+-        getDeviceContext().disableDevice();
++        if (mSensorOnly) {
++            getDeviceContext().disableDevice();
++        }
+     }
+ }
+ 
+diff --git a/services/inputflinger/reader/mapper/SensorInputMapper.h b/services/inputflinger/reader/mapper/SensorInputMapper.h
+index 7974efe..bb433e7 100644
 --- a/services/inputflinger/reader/mapper/SensorInputMapper.h
 +++ b/services/inputflinger/reader/mapper/SensorInputMapper.h
 @@ -121,6 +121,8 @@ private:
@@ -47,3 +72,69 @@ second and, read through EPOLLWAKEUP, kept the system from suspending.
      // Does device support MSC_TIMESTAMP
      bool mHasHardwareTimestamp;
  
+diff --git a/services/inputflinger/tests/SensorInputMapper_test.cpp b/services/inputflinger/tests/SensorInputMapper_test.cpp
+index e5c8c9b..b9b27d3 100644
+--- a/services/inputflinger/tests/SensorInputMapper_test.cpp
++++ b/services/inputflinger/tests/SensorInputMapper_test.cpp
+@@ -37,6 +37,7 @@
+ 
+ namespace android {
+ 
++using namespace ftl::flag_operators;
+ using testing::AllOf;
+ using testing::ElementsAre;
+ using testing::Return;
+@@ -168,4 +169,52 @@ TEST_F(SensorInputMapperTest, ProcessGyroscopeSensor) {
+     mMapper->flushSensor(InputDeviceSensorType::GYROSCOPE);
+ }
+ 
++TEST_F(SensorInputMapperTest, SensorOnlyDeviceClosedUntilSensorEnabled) {
++    setupSensor(ABS_X, InputDeviceSensorType::ACCELEROMETER, /*sensorDataIndex=*/0);
++    setupSensor(ABS_Y, InputDeviceSensorType::ACCELEROMETER, /*sensorDataIndex=*/1);
++    setupSensor(ABS_Z, InputDeviceSensorType::ACCELEROMETER, /*sensorDataIndex=*/2);
++    setupAxis(ABS_X, /*valid=*/true, ACCEL_RAW_MIN, ACCEL_RAW_MAX, ACCEL_RAW_RESOLUTION,
++              ACCEL_RAW_FLAT, ACCEL_RAW_FUZZ);
++    setupAxis(ABS_Y, /*valid=*/true, ACCEL_RAW_MIN, ACCEL_RAW_MAX, ACCEL_RAW_RESOLUTION,
++              ACCEL_RAW_FLAT, ACCEL_RAW_FUZZ);
++    setupAxis(ABS_Z, /*valid=*/true, ACCEL_RAW_MIN, ACCEL_RAW_MAX, ACCEL_RAW_RESOLUTION,
++              ACCEL_RAW_FLAT, ACCEL_RAW_FUZZ);
++    mMapper = createInputMapper<SensorInputMapper>(*mDeviceContext,
++                                                   mFakePolicy->getReaderConfiguration());
++
++    // Enabling the input device opened the event node; reset closes it again.
++    EXPECT_CALL(mMockEventHub, isDeviceEnabled(EVENTHUB_ID)).WillRepeatedly(Return(true));
++    EXPECT_CALL(mMockEventHub, disableDevice(EVENTHUB_ID));
++    std::list<NotifyArgs> unused = mMapper->reset(ARBITRARY_TIME);
++
++    EXPECT_CALL(mMockEventHub, enableDevice(EVENTHUB_ID));
++    ASSERT_TRUE(mMapper->enableSensor(InputDeviceSensorType::ACCELEROMETER,
++                                      std::chrono::microseconds(10000),
++                                      std::chrono::microseconds(0)));
++
++    EXPECT_CALL(mMockEventHub, disableDevice(EVENTHUB_ID));
++    mMapper->disableSensor(InputDeviceSensorType::ACCELEROMETER);
++}
++
++TEST_F(SensorInputMapperTest, DeviceWithOtherClassesStaysOpen) {
++    EXPECT_CALL(mMockEventHub, getDeviceClasses(EVENTHUB_ID))
++            .WillRepeatedly(Return(InputDeviceClass::SENSOR | InputDeviceClass::KEYBOARD));
++    setupSensor(ABS_X, InputDeviceSensorType::ACCELEROMETER, /*sensorDataIndex=*/0);
++    setupAxis(ABS_X, /*valid=*/true, ACCEL_RAW_MIN, ACCEL_RAW_MAX, ACCEL_RAW_RESOLUTION,
++              ACCEL_RAW_FLAT, ACCEL_RAW_FUZZ);
++    mMapper = createInputMapper<SensorInputMapper>(*mDeviceContext,
++                                                   mFakePolicy->getReaderConfiguration());
++
++    EXPECT_CALL(mMockEventHub, isDeviceEnabled(EVENTHUB_ID)).WillRepeatedly(Return(true));
++    EXPECT_CALL(mMockEventHub, disableDevice(EVENTHUB_ID)).Times(0);
++    std::list<NotifyArgs> unused = mMapper->reset(ARBITRARY_TIME);
++
++    // Disabling the last sensor must not close the device's other input.
++    EXPECT_CALL(mMockEventHub, enableDevice(EVENTHUB_ID));
++    ASSERT_TRUE(mMapper->enableSensor(InputDeviceSensorType::ACCELEROMETER,
++                                      std::chrono::microseconds(10000),
++                                      std::chrono::microseconds(0)));
++    mMapper->disableSensor(InputDeviceSensorType::ACCELEROMETER);
++}
++
+ } // namespace android
+\ No newline at end of file
