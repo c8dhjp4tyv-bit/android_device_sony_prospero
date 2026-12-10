@@ -356,7 +356,21 @@ public:
     ProsperoEncoderComponent(bool hevc, c2_node_id_t id, const std::shared_ptr<EncoderParams>& params)
         : SimpleC2Component(std::make_shared<SimpleInterface<EncoderParams>>(nameFor(hevc), id, params)),
           params_(params), inUse_(hevc ? gHevcInUse : gAvcInUse) {}
-    ~ProsperoEncoderComponent() override { closeEncoder(); }
+    ~ProsperoEncoderComponent() override {
+        closeEncoder();
+        releaseSlot();
+    }
+
+    c2_status_t start() override {
+        if (reserved_.exchange(true)) return C2_BAD_STATE;
+        if (inUse_.exchange(true)) {
+            reserved_ = false;
+            return C2_NO_MEMORY;
+        }
+        const c2_status_t status = SimpleC2Component::start();
+        if (status != C2_OK) releaseSlot();
+        return status;
+    }
 
 protected:
     c2_status_t onInit() override { return C2_OK; }
@@ -364,6 +378,7 @@ protected:
     void onReset() override { onRelease(); }
     void onRelease() override {
         onFlush_sm();
+        releaseSlot();
         std::vector<uint8_t>().swap(nv12_);
         std::vector<uint8_t>().swap(rgbConversion_);
     }
@@ -455,13 +470,9 @@ private:
         if (active_ == config) return C2_OK;
         int result;
         if (!encoder_) {
-            if (inUse_.exchange(true)) return C2_NO_MEMORY;
             ProsperoEncoder* instance = nullptr;
             result = backend().open(&instance, &config);
-            if (result != PROSPERO_ENCODE_OK) {
-                inUse_ = false;
-                return backendError(result);
-            }
+            if (result != PROSPERO_ENCODE_OK) return backendError(result);
             encoder_ = decltype(encoder_)(instance, backend().close);
         } else {
             // FFmpeg does not expose live Vulkan bitrate updates. Drain old work before
@@ -479,9 +490,11 @@ private:
 
     void closeEncoder() {
         active_.reset();
-        if (!encoder_) return;
         encoder_.reset();
-        inUse_ = false;
+    }
+
+    void releaseSlot() {
+        if (reserved_.exchange(false)) inUse_ = false;
     }
 
     c2_status_t copyInput(const C2ConstGraphicBlock& block, const EncoderParams::Settings& settings) {
@@ -659,6 +672,7 @@ private:
 
     const std::shared_ptr<EncoderParams> params_;
     std::atomic_bool& inUse_;
+    std::atomic_bool reserved_{false};
     std::unique_ptr<ProsperoEncoder, decltype(&prospero_encoder_close)> encoder_{nullptr, nullptr};
     std::optional<ProsperoEncodeConfig> active_;
     std::unordered_set<uint64_t> pending_;
