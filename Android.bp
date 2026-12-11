@@ -4,7 +4,7 @@
 genrule {
     name: "prospero_fstab_usb_gen",
     srcs: ["fstab.ps5", "fstab.prospero-usb"],
-    out: ["fstab.ps5"],
+    out: ["fstab.ps5.usb"],
     cmd: "cat $(in) > $(out)",
 }
 
