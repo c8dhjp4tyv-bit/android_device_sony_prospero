@@ -14,7 +14,8 @@
                      samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </mixPort>
         <!-- Populated by the HDMI ALSA ELD when the sink is connected. -->
-        <mixPort name="hdmi direct" role="source" flags="AUDIO_OUTPUT_FLAG_DIRECT"/>
+        <mixPort name="hdmi direct" role="source"
+                 flags="AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_IEC958_NONAUDIO"/>
     </mixPorts>
     <devicePorts>
         <!-- AIDL requires a permanently attached default output, and the
