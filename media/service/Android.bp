@@ -19,6 +19,7 @@ cc_binary {
         "libavservices_minijail",
         "libbase",
         "libcodec2_soft_common",
+        "libcutils",
         "libdl",
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
