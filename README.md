@@ -10,4 +10,6 @@ The vendor AIDL Codec2 store in `media/` uses the x86_64 FFmpeg Vulkan backend. 
 
 HDMI is an external output: `Ps5AudioOverlay` lets Android connect it from the HDA jack. The primary module uses the jack's ALSA PCM and advertises stereo and the surround PCM modes reported by the sink. A silent output bus represents the disconnected state. This needs [`hardware-interfaces-audio-hdmi.patch`](patches/hardware-interfaces-audio-hdmi.patch) and [`hardware-interfaces-audio-bus-stub.patch`](patches/hardware-interfaces-audio-bus-stub.patch) in the reference audio HAL.
 
+Public USB storage is enabled only when [`system-vold-prospero-boot-disk.patch`](patches/system-vold-prospero-boot-disk.patch) is applied to `system/vold`. The guard excludes the disk that backs the mounted `/metadata` partition before vold can offer it for formatting.
+
 Vendor files come from a [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware) checkout through `./extract-files.py <linux-firmware>`. `ps5_vcn.bin` is `navi10_vcn.bin` patched by that script. The AMD license only allows unmodified copies, so it is generated locally and not kept in the vendor repository.
