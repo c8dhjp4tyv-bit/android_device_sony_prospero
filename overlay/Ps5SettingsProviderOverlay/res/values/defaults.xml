@@ -4,6 +4,4 @@
     <!-- The console has no battery, so Android always sees it as plugged in;
          staying on would keep the screen saver and sleep from ever starting. -->
     <bool name="def_stay_on_while_plugged_in">false</bool>
-    <!-- Allow Wi-Fi discovery while Ethernet is the primary network. -->
-    <bool name="def_enable_wifi_always_requested">true</bool>
 </resources>
