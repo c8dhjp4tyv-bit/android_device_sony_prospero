@@ -1,0 +1,16 @@
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+genrule {
+    name: "prospero_fstab_usb_gen",
+    srcs: ["fstab.ps5", "fstab.prospero-usb"],
+    out: ["fstab.ps5"],
+    cmd: "cat $(in) > $(out)",
+}
+
+prebuilt_etc {
+    name: "prospero_fstab_usb",
+    vendor: true,
+    src: ":prospero_fstab_usb_gen",
+    filename: "fstab.ps5",
+}

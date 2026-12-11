@@ -136,9 +136,15 @@ PRODUCT_VENDOR_PROPERTIES += \
 ## Init
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_RECOVERY)/root/first_stage_ramdisk/fstab.ps5 \
-    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5 \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+
+# Never let a generic vold offer to format the USB disk Android boots from.
+ifneq ($(wildcard system/vold/ProsperoBootDisk.h),)
+PRODUCT_PACKAGES += prospero_fstab_usb
+else
+PRODUCT_COPY_FILES += $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5
+endif
 
 ## Power
 # Shows sleep on the indicator light.
