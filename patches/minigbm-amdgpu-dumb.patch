@@ -84,13 +84,16 @@ diff --git a/dumb_driver.c b/dumb_driver.c
  }
  
  static int dumb_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint32_t height,
-@@ -76,6 +92,88 @@
+@@ -76,6 +92,91 @@
  INIT_DUMB_DRIVER(udl)
  INIT_DUMB_DRIVER(vkms)
  
 +#ifndef DRV_AMDGPU
 +static int amdgpu_dumb_driver_init(struct driver *drv)
 +{
++	static const uint32_t rgb10[] = { DRM_FORMAT_ABGR2101010, DRM_FORMAT_ARGB2101010 };
++	drv_add_combinations(drv, rgb10, ARRAY_SIZE(rgb10), &LINEAR_METADATA,
++			     BO_USE_RENDER_MASK | BO_USE_SCANOUT);
 +	return dumb_driver_init_formats(drv, true);
 +}
 +

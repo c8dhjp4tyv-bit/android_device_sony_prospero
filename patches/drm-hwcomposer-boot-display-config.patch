@@ -5,9 +5,67 @@ getPreferredBootDisplayConfig() reports the display's own preferred mode.
 Android TV Settings only offers the resolution and refresh rate list when the
 composer reports BOOT_DISPLAY_CONFIG.
 
+
+Also pass source HDR10 metadata to DRM and request an RGB10 client target.
+
+--- a/drm/DrmAtomicCommitSink.h
++++ b/drm/DrmAtomicCommitSink.h
+@@ -53,6 +53,7 @@
+   std::optional<TransferFunction> transfer_func;
+   std::optional<ContentType> content_type;
+   std::shared_ptr<hdr_output_metadata> hdr_metadata;
++  bool clear_hdr_metadata = false;
+   std::optional<HdcpContentType> hdcp_content_type;
+   std::optional<ContentProtection> content_protection;
+   std::optional<int32_t> min_bpc;
+--- a/drm/DrmAtomicStateManager.cpp
++++ b/drm/DrmAtomicStateManager.cpp
+@@ -380,7 +380,13 @@
+ bool DrmAtomicStateManager::SetHdrMetadataIfNeeded(const AtomicCommitArgs &args,
+                                                    AtomicRequest &request) {
+   auto *connector = pipe_->connector->Get();
+-  if (!args.hdr_metadata || !connector->GetHdrOutputMetadataProperty()) {
++  if (!connector->GetHdrOutputMetadataProperty()) {
++    return true;
++  }
++  if (args.clear_hdr_metadata) {
++    return connector->GetHdrOutputMetadataProperty().AtomicSet(*request.property_set, 0);
++  }
++  if (!args.hdr_metadata) {
+     return true;
+   }
+ 
 --- a/hwc/HwcDisplay.cpp
 +++ b/hwc/HwcDisplay.cpp
-@@ -755,8 +755,7 @@ bool HwcDisplay::Init() {
+@@ -314,7 +314,14 @@
+     flatcon_->NewFrame();
+   }
+ 
+-  validated_composition_.emplace(pipeline_->planner->ValidateDisplay(this));
++  if (content_hdr10_) {
++    // The legacy KMS blending path does not linearize PQ and SDR planes.
++    // RenderEngine blends in the HDR output color space instead.
++    validated_composition_.emplace(CompositionPlanner::GetFlattenedComposition(
++        GetOrderLayersByZPos(), CompositionPlanner::FlattenReason::kNone));
++  } else {
++    validated_composition_.emplace(pipeline_->planner->ValidateDisplay(this));
++  }
+ 
+   // Iterate through the layers to find which layers actually changed.
+   std::vector<ChangedLayer> changed_layers;
+@@ -667,8 +674,11 @@
+ }
+ 
+ void HwcDisplay::Deinit() {
++  content_hdr10_ = false;
++  committed_content_hdr_.reset();
+   if (pipeline_ != nullptr) {
+     AtomicCommitArgs a_args{};
++    a_args.clear_hdr_metadata = SupportsContentHdr10();
+     a_args.composition = std::make_shared<LayerToPlaneJoiningPlan>();
+     ExecuteAtomicCommit(a_args);
+     a_args.composition = {};
+@@ -755,8 +765,7 @@
      return false;
    }
  
@@ -17,10 +75,12 @@ composer reports BOOT_DISPLAY_CONFIG.
      return false;
    }
  
-@@ -766,6 +765,21 @@ bool HwcDisplay::Init() {
+@@ -764,6 +773,21 @@
+     SetConfigGroupsForActiveConfig();
+   }
    return true;
- }
- 
++}
++
 +bool HwcDisplay::SetBootConfig(ConfigId config) {
 +  if (is_virtual_ || IsInHeadlessMode()) {
 +    return false;
@@ -34,14 +94,102 @@ composer reports BOOT_DISPLAY_CONFIG.
 +    return false;
 +  }
 +  return configs_.ClearBootConfig(GetPipe().connector->Get()->GetName());
+ }
+ 
+ std::optional<PanelOrientation> HwcDisplay::getDisplayPhysicalOrientation()
+@@ -800,6 +824,9 @@
+ 
+ auto HwcDisplay::GetColorModes() -> std::vector<ColorMode> {
+   if (IsInHeadlessMode() || !hwc_->GetResMan().UseColorPipeline()) {
++    if (SupportsContentHdr10()) {
++      return {ColorMode::kNative, ColorMode::kSrgb, ColorMode::kBt2100Pq};
++    }
+     return {ColorMode::kNative};
+   }
+ 
+@@ -827,7 +854,22 @@
+   return modes;
+ }
+ 
++bool HwcDisplay::SupportsContentHdr10() const {
++  if (IsInHeadlessMode() || is_virtual_ || hwc_->GetResMan().UseColorPipeline()) {
++    return false;
++  }
++  auto *connector = GetPipe().connector->Get();
++  if (!connector->GetHdrOutputMetadataProperty() || !connector->GetColorspaceProperty() ||
++      connector->GetColorspacePropertyValue(Colorspace::kBt2020Rgb) == 0) {
++    return false;
++  }
++  std::vector<ui::Hdr> types;
++  GetEdid()->GetSupportedHdrTypes(types);
++  return std::find(types.begin(), types.end(), ui::Hdr::HDR10) != types.end();
 +}
 +
- std::optional<PanelOrientation> HwcDisplay::getDisplayPhysicalOrientation()
-     const {
-   if (IsInHeadlessMode()) {
+ void HwcDisplay::SetColorMode(ColorMode mode) {
++  content_hdr10_ = mode == ColorMode::kBt2100Pq && SupportsContentHdr10();
+   colorspace_ = ColorUtil::ToColorspace(mode);
+ }
+ 
+@@ -835,7 +877,8 @@
+                                     float *max_luminance,
+                                     float *max_average_luminance,
+                                     float *min_luminance) {
+-  if (IsInHeadlessMode() || !hwc_->GetResMan().UseColorPipeline()) {
++  const bool content_hdr10 = SupportsContentHdr10();
++  if (IsInHeadlessMode() || (!content_hdr10 && !hwc_->GetResMan().UseColorPipeline())) {
+     return;
+   }
+ 
+@@ -848,6 +891,9 @@
+ 
+   GetEdid()->GetHdrCapabilities(*types, max_luminance, max_average_luminance,
+                                 min_luminance);
++  if (content_hdr10) {
++    *types = {ui::Hdr::HDR10};
++  }
+ }
+ 
+ auto HwcDisplay::IsHdcpPropertyPresent() -> bool {
+@@ -1043,6 +1089,24 @@
+   a_args.transfer_func = transfer_func_;
+   a_args.hdr_metadata = hdr_metadata_;
+   a_args.min_bpc = min_bpc_;
++  if (content_hdr10_) {
++    hdr_output_metadata metadata{};
++    metadata.hdmi_metadata_type1.eotf = 2;  // SMPTE ST 2084 (PQ)
++    uint32_t largest = 0;
++    for (const HwcLayer *layer : GetOrderLayersByZPos()) {
++      if (layer->IsPq() && layer->GetHdrStaticMetadata() && layer->GetPixOps() >= largest) {
++        metadata = *layer->GetHdrStaticMetadata();
++        largest = layer->GetPixOps();
++      }
++    }
++    a_args.colorspace = Colorspace::kBt2020Rgb;
++    if (!committed_content_hdr_ ||
++        memcmp(&metadata, &*committed_content_hdr_, sizeof(metadata)) != 0) {
++      a_args.hdr_metadata = std::make_shared<hdr_output_metadata>(metadata);
++    }
++  } else if (committed_content_hdr_) {
++    a_args.clear_hdr_metadata = true;
++  }
+ 
+   if (staged_mode_config_id_ &&
+       staged_mode_change_time_ <= ResourceManager::GetTimeMonotonicNs()) {
+@@ -1219,6 +1283,11 @@
+     ALOGE("Failed to commit the frame composition.");
+     return false;
+   }
++  if (a_args->clear_hdr_metadata) {
++    committed_content_hdr_.reset();
++  } else if (content_hdr10_ && a_args->hdr_metadata) {
++    committed_content_hdr_ = *a_args->hdr_metadata;
++  }
+   out_present_fence = result->present_fence;
+   ApplyCommitChanges(*a_args, *result);
+   return true;
 --- a/hwc/HwcDisplay.h
 +++ b/hwc/HwcDisplay.h
-@@ -128,6 +128,13 @@ class HwcDisplay : public ICompositorDisplay {
+@@ -128,6 +128,13 @@
    // committed to the kernel on successful return.
    ConfigError SetConfig(ConfigId config);
  
@@ -55,6 +203,24 @@ composer reports BOOT_DISPLAY_CONFIG.
    // Queues a configuration change to take effect in the future. All queued
    // configurations are seamless.
    auto QueueConfig(ConfigId config, int64_t desired_time,
+@@ -196,6 +203,8 @@
+   auto GetColorModes() -> std::vector<ColorMode>;
+   void SetColorMode(ColorMode color_mode);
+ 
++  bool SupportsContentHdr10() const;
++  bool IsContentHdr10() const { return content_hdr10_; }
+   void GetHdrCapabilities(std::vector<ui::Hdr> *types, float *max_luminance,
+                           float *max_average_luminance, float *min_luminance);
+ 
+@@ -381,6 +390,8 @@
+   TransferFunction transfer_func_{};
+   int32_t min_bpc_{};
+   std::shared_ptr<hdr_output_metadata> hdr_metadata_;
++  bool content_hdr10_ = false;
++  std::optional<hdr_output_metadata> committed_content_hdr_;
+   // Most recent result of ValidateStagedComposition. Must be kept alive until
+   // the composition is committed.
+   std::optional<CompositionPlanner::ValidatedComposition>
 --- a/hwc/HwcDisplayConfigs.cpp
 +++ b/hwc/HwcDisplayConfigs.cpp
 @@ -24,6 +24,15 @@
@@ -73,7 +239,7 @@ composer reports BOOT_DISPLAY_CONFIG.
  constexpr uint32_t kHeadlessModeDisplayWidthMm = 163;
  constexpr uint32_t kHeadlessModeDisplayHeightMm = 122;
  constexpr uint32_t kHeadlessModeDisplayWidthPx = 1024;
-@@ -149,6 +158,39 @@ bool HwcDisplayConfigs::Init(DrmConnector &connector) {
+@@ -149,6 +158,39 @@
      preferred_config_id = first_config_id;
    }
  
@@ -115,7 +281,7 @@ composer reports BOOT_DISPLAY_CONFIG.
  
 --- a/hwc/HwcDisplayConfigs.h
 +++ b/hwc/HwcDisplayConfigs.h
-@@ -59,6 +59,15 @@ struct HwcDisplayConfigs {
+@@ -59,6 +59,15 @@
  
    ConfigId active_config_id = 0;
    ConfigId preferred_config_id = 0;
@@ -131,9 +297,52 @@ composer reports BOOT_DISPLAY_CONFIG.
  
    // Use sequential config IDs throughout the lifetime of the owner display to
    // prevent race conditions around hotplugs (mode updates). See:
+--- a/hwc/HwcLayer.h
++++ b/hwc/HwcLayer.h
+@@ -22,6 +22,7 @@
+ #include "bufferinfo/BufferInfo.h"
+ #include "compositor/LayerData.h"
+ #include "hwc/HwcBufferCache.h"
++#include "drm/drm_mode.h"
+ #include "utils/fd.h"
+ 
+ namespace android::drm_hwcomposer {
+@@ -98,6 +99,11 @@
+   }
+ 
+   void SetLayerProperties(const LayerProperties &layer_properties);
++  void SetHdrStaticMetadata(std::optional<hdr_output_metadata> metadata) {
++    hdr_static_metadata_ = std::move(metadata);
++  }
++  const auto &GetHdrStaticMetadata() const { return hdr_static_metadata_; }
++  bool IsPq() const { return transfer_func_ == TransferFunction::kPq; }
+ 
+   auto GetFrontendPrivateData() -> std::shared_ptr<FrontendLayerBase> {
+     return frontend_private_data_;
+@@ -135,6 +141,7 @@
+   Colorspace colorspace_{};
+   TransferFunction transfer_func_{};
+ 
++  std::optional<hdr_output_metadata> hdr_static_metadata_;
+   bool prior_buffer_scanout_flag_{};
+ 
+   ICompositorDisplay *const parent_;
+--- a/hwc3/CommandResultWriter.h
++++ b/hwc3/CommandResultWriter.h
+@@ -127,6 +127,10 @@
+     }
+   }
+ 
++  void AddClientTargetProperty(const ClientTargetPropertyWithBrightness& property) {
++    results_->emplace_back(property);
++  }
++
+   void AddPresentOrValidateResult(int64_t display_handle,
+                                   const PresentOrValidate::Result& pov_result) {
+     PresentOrValidate pov_command;
 --- a/hwc3/Composer.cpp
 +++ b/hwc3/Composer.cpp
-@@ -80,6 +80,7 @@ ndk::ScopedAStatus Composer::getCapabilities(std::vector<Capability>* caps) {
+@@ -80,6 +80,7 @@
  
    caps->emplace_back(Capability::LAYER_LIFECYCLE_BATCH_COMMAND);
    caps->emplace_back(Capability::DISPLAY_COMMAND_CONFIG_CHANGE);
@@ -143,16 +352,120 @@ composer reports BOOT_DISPLAY_CONFIG.
  }
 --- a/hwc3/ComposerClient.cpp
 +++ b/hwc3/ComposerClient.cpp
-@@ -1350,22 +1350,44 @@ ndk::ScopedAStatus ComposerClient::setActiveConfigWithConstraints(
+@@ -19,6 +19,7 @@
+ 
+ #include "ComposerClient.h"
+ 
++#include <algorithm>
+ #include <cinttypes>
+ #include <cmath>
+ #include <memory>
+@@ -110,6 +111,41 @@
+       ALOGE("Invalid BlendMode");
+       return std::nullopt;
+   }
++}
++
++constexpr auto kStaticHdrKeys = std::array{
++    PerFrameMetadataKey::DISPLAY_RED_PRIMARY_X, PerFrameMetadataKey::DISPLAY_RED_PRIMARY_Y,
++    PerFrameMetadataKey::DISPLAY_GREEN_PRIMARY_X, PerFrameMetadataKey::DISPLAY_GREEN_PRIMARY_Y,
++    PerFrameMetadataKey::DISPLAY_BLUE_PRIMARY_X, PerFrameMetadataKey::DISPLAY_BLUE_PRIMARY_Y,
++    PerFrameMetadataKey::WHITE_POINT_X, PerFrameMetadataKey::WHITE_POINT_Y,
++    PerFrameMetadataKey::MAX_LUMINANCE, PerFrameMetadataKey::MIN_LUMINANCE,
++    PerFrameMetadataKey::MAX_CONTENT_LIGHT_LEVEL,
++    PerFrameMetadataKey::MAX_FRAME_AVERAGE_LIGHT_LEVEL};
++
++std::optional<hdr_output_metadata> ToStaticHdrMetadata(
++    const std::vector<std::optional<PerFrameMetadata>>& input) {
++  if (input.empty()) return std::nullopt;
++  hdr_output_metadata output{};
++  auto& type1 = output.hdmi_metadata_type1;
++  type1.eotf = 2;  // PQ
++  const std::array fields = {
++      &type1.display_primaries[0].x, &type1.display_primaries[0].y,
++      &type1.display_primaries[1].x, &type1.display_primaries[1].y,
++      &type1.display_primaries[2].x, &type1.display_primaries[2].y,
++      &type1.white_point.x, &type1.white_point.y,
++      &type1.max_display_mastering_luminance, &type1.min_display_mastering_luminance,
++      &type1.max_cll, &type1.max_fall};
++  for (const auto& item : input) {
++    if (!item || !std::isfinite(item->value)) continue;
++    const auto key = std::find(kStaticHdrKeys.begin(), kStaticHdrKeys.end(), item->key);
++    if (key == kStaticHdrKeys.end()) continue;
++    const auto index = static_cast<size_t>(key - kStaticHdrKeys.begin());
++    const float scale = index < 8 ? 50000.0F
++                        : item->key == PerFrameMetadataKey::MIN_LUMINANCE ? 10000.0F : 1.0F;
++    const float max = index < 8 ? 50000.0F : 65535.0F;
++    *fields[index] = static_cast<uint16_t>(std::lround(std::clamp(item->value * scale, 0.0F, max)));
++  }
++  return output;
+ }
+ 
+ std::optional<Colorspace> AidlToColorspace(const common::Dataspace& dataspace) {
+@@ -692,7 +728,9 @@
+   }
+   // TODO: Blocking region handling missing.
+   // TODO: Layer visible region.
+-  // TODO: Per-frame metadata.
++  if (command.perFrameMetadata) {
++    layer->SetHdrStaticMetadata(ToStaticHdrMetadata(*command.perFrameMetadata));
++  }
+   // TODO: Layer color transform.
+   // TODO: Layer cursor position.
+   // TODO: Layer color.
+@@ -798,6 +836,19 @@
+     }
+     cmd_result_writer_->AddChanges(changes);
+     auto hwc3_display = DrmHwcThree::GetHwc3Display(*display);
++    const bool hdr = display->IsContentHdr10();
++    if (hdr || hwc3_display->hdr_client_target_requested) {
++      hwc3_display->hdr_client_target_requested = hdr;
++      cmd_result_writer_->AddClientTargetProperty({
++          .display = display_handle,
++          .clientTargetProperty = {
++              .pixelFormat = hdr ? common::PixelFormat::RGBA_1010102 : common::PixelFormat::RGBA_8888,
++              .dataspace = hdr ? common::Dataspace::BT2020_PQ : common::Dataspace::SRGB,
++          },
++          .brightness = 1.0F,
++          .dimmingStage = DimmingStage::LINEAR,
++      });
++    }
+     hwc_->ClearMustValidateDisplay(display_handle);
+     hwc3_display->desired_present_time = AidlToPresentTimeNs(
+         command.expectedPresentTime);
+@@ -1151,9 +1202,18 @@
+ }
+ 
+ ndk::ScopedAStatus ComposerClient::getPerFrameMetadataKeys(
+-    int64_t /*display_handle*/, std::vector<PerFrameMetadataKey>* /*keys*/) {
+-  DEBUG_FUNC();
+-  return ToBinderStatus(hwc3::Error::kUnsupported);
++    int64_t display_handle, std::vector<PerFrameMetadataKey>* keys) {
++  DEBUG_FUNC();
++  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
++  HwcDisplay* display = GetDisplay(display_handle);
++  if (display == nullptr) {
++    return ToBinderStatus(hwc3::Error::kBadDisplay);
++  }
++  if (!display->SupportsContentHdr10()) {
++    return ToBinderStatus(hwc3::Error::kUnsupported);
++  }
++  keys->assign(kStaticHdrKeys.begin(), kStaticHdrKeys.end());
++  return ndk::ScopedAStatus::ok();
+ }
+ 
+ ndk::ScopedAStatus ComposerClient::getReadbackBufferAttributes(
+@@ -1350,22 +1410,44 @@
    }
  }
  
 -ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(
 -    int64_t /*display_handle*/, int32_t /*config*/) {
+-  DEBUG_FUNC();
+-  return ToBinderStatus(hwc3::Error::kUnsupported);
 +ndk::ScopedAStatus ComposerClient::setBootDisplayConfig(int64_t display_handle,
 +                                                        int32_t config) {
-   DEBUG_FUNC();
--  return ToBinderStatus(hwc3::Error::kUnsupported);
++  DEBUG_FUNC();
 +  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
 +  HwcDisplay* display = GetDisplay(display_handle);
 +  if (display == nullptr) {
@@ -166,9 +479,10 @@ composer reports BOOT_DISPLAY_CONFIG.
  
  ndk::ScopedAStatus ComposerClient::clearBootDisplayConfig(
 -    int64_t /*display_handle*/) {
-+    int64_t display_handle) {
-   DEBUG_FUNC();
+-  DEBUG_FUNC();
 -  return ToBinderStatus(hwc3::Error::kUnsupported);
++    int64_t display_handle) {
++  DEBUG_FUNC();
 +  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
 +  HwcDisplay* display = GetDisplay(display_handle);
 +  if (display == nullptr) {
@@ -182,9 +496,10 @@ composer reports BOOT_DISPLAY_CONFIG.
  
  ndk::ScopedAStatus ComposerClient::getPreferredBootDisplayConfig(
 -    int64_t /*display_handle*/, int32_t* /*config*/) {
-+    int64_t display_handle, int32_t* config) {
-   DEBUG_FUNC();
+-  DEBUG_FUNC();
 -  return ToBinderStatus(hwc3::Error::kUnsupported);
++    int64_t display_handle, int32_t* config) {
++  DEBUG_FUNC();
 +  const std::unique_lock lock(hwc_->GetResMan().GetMainLock());
 +  HwcDisplay* display = GetDisplay(display_handle);
 +  if (display == nullptr) {
@@ -195,9 +510,19 @@ composer reports BOOT_DISPLAY_CONFIG.
  }
  
  ndk::ScopedAStatus ComposerClient::setAutoLowLatencyMode(int64_t display_handle,
+--- a/hwc3/DrmHwcThree.h
++++ b/hwc3/DrmHwcThree.h
+@@ -30,6 +30,7 @@
+   // Desired present time for a composition that has been validated but not
+   // yet presented. nullopt means it should be presented at the next vsync.
+   std::optional<int64_t> desired_present_time = std::nullopt;
++  bool hdr_client_target_requested = false;
+ 
+   int64_t next_layer_id = 1;
+ };
 --- a/utils/properties.cpp
 +++ b/utils/properties.cpp
-@@ -88,6 +88,20 @@ namespace android::drm_hwcomposer {
+@@ -88,6 +88,20 @@
   * Workaround for b/448564475. Adds DCI-P3 and Display-P3 support to internal
   * panels regardless of the information provided by the EDID.
   */
@@ -220,7 +545,7 @@ composer reports BOOT_DISPLAY_CONFIG.
  }
 --- a/utils/properties.h
 +++ b/utils/properties.h
-@@ -40,6 +40,9 @@ class Properties {
+@@ -40,6 +40,9 @@
    static auto DropDrmMasterAfterInit() -> bool;
    static auto ForcedHolePunchingEnabled() -> bool;
    static auto ForceP3Support() -> bool;

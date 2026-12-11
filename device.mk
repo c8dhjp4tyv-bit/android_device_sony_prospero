@@ -90,7 +90,9 @@ PRODUCT_PROPERTY_OVERRIDES += \
 
 # Let games use the monitor's full refresh rate instead of 60 Hz.
 PRODUCT_VENDOR_PROPERTIES += \
-    ro.surface_flinger.game_default_frame_rate_override=0
+    ro.surface_flinger.game_default_frame_rate_override=0 \
+    ro.surface_flinger.has_HDR_display=true \
+    ro.surface_flinger.has_wide_color_display=true
 
 ## HDMI-CEC
 # A TV-form-factor Android device that acts as an HDMI source, not a TV sink.
