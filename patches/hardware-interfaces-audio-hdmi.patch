@@ -1,8 +1,7 @@
 diff --git a/audio/aidl/default/ModulePrimary.cpp b/audio/aidl/default/ModulePrimary.cpp
-index 9e4e9e7..5e57bb3 100644
 --- a/audio/aidl/default/ModulePrimary.cpp
 +++ b/audio/aidl/default/ModulePrimary.cpp
-@@ -37,6 +37,7 @@ using aidl::android::media::audio::common::AudioInputFlags;
+@@ -37,6 +37,7 @@
  using aidl::android::media::audio::common::AudioIoFlags;
  using aidl::android::media::audio::common::AudioOffloadInfo;
  using aidl::android::media::audio::common::AudioOutputFlags;
@@ -10,7 +9,7 @@ index 9e4e9e7..5e57bb3 100644
  using aidl::android::media::audio::common::AudioPort;
  using aidl::android::media::audio::common::AudioPortConfig;
  using aidl::android::media::audio::common::AudioPortExt;
-@@ -125,6 +126,21 @@ ndk::ScopedAStatus ModulePrimary::createOutputStream(
+@@ -125,6 +126,21 @@
                                                    offloadInfo);
  }
  
@@ -20,7 +19,7 @@ index 9e4e9e7..5e57bb3 100644
 +    if (audioPort->ext.getTag() == AudioPortExt::Tag::device &&
 +        audioPort->ext.get<AudioPortExt::Tag::device>().device.type.connection ==
 +                AudioDeviceDescription::CONNECTION_HDMI) {
-+        if (!StreamPrimary::isHdmiConnected()) {
++        if (!StreamPrimary::getHdmiProfiles(&audioPort->profiles)) {
 +            LOG(ERROR) << __func__ << ": no HDMI sink is attached";
 +            return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
 +        }
@@ -33,10 +32,9 @@ index 9e4e9e7..5e57bb3 100644
                                                     int32_t bufferSizeFrames, int32_t frameSizeBytes,
                                                     MmapBufferDescriptor* desc) {
 diff --git a/audio/aidl/default/include/core-impl/ModulePrimary.h b/audio/aidl/default/include/core-impl/ModulePrimary.h
-index 0d2bf67..965444b 100644
 --- a/audio/aidl/default/include/core-impl/ModulePrimary.h
 +++ b/audio/aidl/default/include/core-impl/ModulePrimary.h
-@@ -50,6 +50,9 @@ class ModulePrimary final : public Module {
+@@ -50,6 +50,9 @@
      ndk::ScopedAStatus createMmapBuffer(
              const ::aidl::android::media::audio::common::AudioPortConfig& portConfig,
              int32_t bufferSizeFrames, int32_t frameSizeBytes, MmapBufferDescriptor* desc) override;
@@ -47,35 +45,58 @@ index 0d2bf67..965444b 100644
              const ::aidl::android::media::audio::common::AudioPortConfig& portConfig) override;
  
 diff --git a/audio/aidl/default/include/core-impl/StreamPrimary.h b/audio/aidl/default/include/core-impl/StreamPrimary.h
-index 87dcc3b..8b6e305 100644
 --- a/audio/aidl/default/include/core-impl/StreamPrimary.h
 +++ b/audio/aidl/default/include/core-impl/StreamPrimary.h
-@@ -46,6 +46,9 @@ class StreamPrimary : public StreamAlsaMonoPipe {
+@@ -46,6 +46,9 @@
      // Overridden methods of 'StreamCommonImpl', called on a Binder thread.
      ndk::ScopedAStatus setConnectedDevices(const ConnectedDevices& devices) override;
  
-+    // Whether an HDMI output of an HDA sound card has a sink attached.
-+    static bool isHdmiConnected();
++    static bool getHdmiProfiles(
++            std::vector<::aidl::android::media::audio::common::AudioProfile>* profiles);
 +
    protected:
      std::vector<alsa::DeviceProfile> getDeviceProfiles() override;
      bool isStubStream();
+@@ -76,6 +79,8 @@
+ 
+     // Used by the worker thread only.
+     AlsaDeviceId mCurrAlsaDeviceId = kStubDeviceId;
++    bool mHdmi GUARDED_BY(mLock) = false;
++    bool mCurrHdmi = false;
+ };
+ 
+ class StreamInPrimary final : public StreamIn, public StreamPrimary, public StreamInHwGainHelper {
 diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
-index ac0d302..d74122f 100644
 --- a/audio/aidl/default/primary/StreamPrimary.cpp
 +++ b/audio/aidl/default/primary/StreamPrimary.cpp
-@@ -24,6 +24,7 @@
+@@ -24,12 +24,22 @@
  #include <audio_utils/clock.h>
  #include <error/Result.h>
  #include <error/expected_utils.h>
 +#include <tinyalsa/asoundlib.h>
++#include <android-base/unique_fd.h>
++#include <algorithm>
++#include <fcntl.h>
++#include <sound/asound.h>
++#include <sys/ioctl.h>
  
  #include "core-impl/StreamPrimary.h"
  
-@@ -39,6 +40,37 @@ using android::base::GetBoolProperty;
+ using aidl::android::hardware::audio::common::SinkMetadata;
+ using aidl::android::hardware::audio::common::SourceMetadata;
++using aidl::android::media::audio::common::AudioChannelLayout;
+ using aidl::android::media::audio::common::AudioDevice;
++using aidl::android::media::audio::common::AudioFormatType;
++using aidl::android::media::audio::common::AudioProfile;
++using aidl::android::media::audio::common::PcmType;
+ using aidl::android::media::audio::common::AudioDeviceAddress;
+ using aidl::android::media::audio::common::AudioDeviceDescription;
+ using aidl::android::media::audio::common::AudioDeviceType;
+@@ -38,6 +48,83 @@
+ using android::base::GetBoolProperty;
  
  namespace aidl::android::hardware::audio::core {
- 
++
 +namespace {
 +
 +// HDA HDMI codecs expose an "HDMI/DP,pcm=N Jack" control for each output,
@@ -100,24 +121,77 @@ index ac0d302..d74122f 100644
 +    return std::nullopt;
 +}
 +
-+}  // namespace
-+
-+// static
-+bool StreamPrimary::isHdmiConnected() {
-+    return findConnectedHdmiPcm().has_value();
++// HDA publishes the sink ELD as a per-PCM ALSA control. Only enable
++// surround channels when both the LPCM SAD and speaker allocation agree.
++int getHdmiPcmChannels(int card, int pcm) {
++    const std::string path = "/dev/snd/controlC" + std::to_string(card);
++    ::android::base::unique_fd fd(open(path.c_str(), O_RDONLY | O_CLOEXEC));
++    if (!fd.ok()) return 2;
++    struct snd_ctl_elem_info info {};
++    info.id.iface = SNDRV_CTL_ELEM_IFACE_PCM;
++    info.id.device = pcm;
++    memcpy(info.id.name, "ELD", sizeof("ELD"));
++    if (ioctl(fd.get(), SNDRV_CTL_IOCTL_ELEM_INFO, &info) ||
++        info.type != SNDRV_CTL_ELEM_TYPE_BYTES || info.count < 20) return 2;
++    struct snd_ctl_elem_value value {};
++    value.id = info.id;
++    if (ioctl(fd.get(), SNDRV_CTL_IOCTL_ELEM_READ, &value)) return 2;
++    const auto* eld = value.value.bytes.data;
++    const size_t size = std::min<size_t>(info.count, sizeof(value.value.bytes.data));
++    const size_t sadOffset = 20 + (eld[4] & 0x1f);
++    const size_t sadCount = eld[5] >> 4;
++    if (sadOffset + 3 * sadCount > size) return 2;
++    const uint8_t speakers = eld[7];
++    int channels = 2;
++    for (size_t i = 0; i < sadCount; ++i) {
++        const uint8_t* sad = &eld[sadOffset + 3 * i];
++        // CTA format code 1: LPCM, rate bitmap bit 2: 48 kHz, depth bit 0: 16-bit.
++        if (((sad[0] >> 3) & 0xf) != 1 || !(sad[1] & 4) || !(sad[2] & 1)) continue;
++        channels = std::max(channels, (sad[0] & 7) + 1);
++    }
++    // FL/FR + LFE + FC + RL/RR; a second rear pair permits 7.1.
++    if ((speakers & 0x0f) != 0x0f) return 2;
++    return channels == 8 && (speakers & 0x40) ? 8 : channels >= 6 ? 6 : 2;
 +}
 +
++}  // namespace
++
++bool StreamPrimary::getHdmiProfiles(std::vector<AudioProfile>* profiles) {
++    auto pcm = findConnectedHdmiPcm();
++    if (!pcm) return false;
++    AudioProfile profile;
++    profile.format.type = AudioFormatType::PCM;
++    profile.format.pcm = PcmType::INT_16_BIT;
++    profile.sampleRates = {48000};
++    const int channels = getHdmiPcmChannels(pcm->first, pcm->second);
++    const auto append = [&](int mask) {
++        profile.channelMasks.emplace_back(AudioChannelLayout::make<AudioChannelLayout::layoutMask>(mask));
++    };
++    append(AudioChannelLayout::LAYOUT_STEREO);
++    if (channels >= 6) append(AudioChannelLayout::LAYOUT_5POINT1);
++    if (channels == 8) append(AudioChannelLayout::LAYOUT_7POINT1);
++    *profiles = {std::move(profile)};
++    return true;
++}
+ 
  StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
      : StreamAlsaMonoPipe(context, metadata, 3 /*readWriteRetries*/),
-       mIsAsynchronous(!!getContext().getAsyncCallback()),
-@@ -94,6 +126,16 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+@@ -78,6 +165,7 @@
+         shutdownAlsaStream =
+                 mCurrAlsaDeviceId != mAlsaDeviceId && mCurrAlsaDeviceId != kStubDeviceId;
+         mCurrAlsaDeviceId = mAlsaDeviceId;
++        mCurrHdmi = mHdmi;
+     }
+     if (shutdownAlsaStream) {
+         StreamAlsaMonoPipe::shutdown();  // Close currently opened ALSA devices.
+@@ -94,8 +182,34 @@
  
  ::android::status_t StreamPrimary::transfer(void* buffer, size_t frameCount,
                                              size_t* actualFrameCount, int32_t* latencyMs) {
 +    bool deviceChanged;
 +    {
 +        std::lock_guard l(mLock);
-+        deviceChanged = mAlsaDeviceId != mCurrAlsaDeviceId;
++        deviceChanged = mAlsaDeviceId != mCurrAlsaDeviceId || mHdmi != mCurrHdmi;
 +    }
 +    if (deviceChanged) {
 +        // Rerouted while running, e.g. to a hotplugged HDMI sink.
@@ -126,8 +200,35 @@ index ac0d302..d74122f 100644
 +    }
      if (isStubStreamOnWorker()) {
          return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
++    }
++    if (mCurrHdmi) {
++        const auto layout = mContext.getChannelLayout();
++        if (layout.getTag() == AudioChannelLayout::layoutMask) {
++            const int mask = layout.get<AudioChannelLayout::layoutMask>();
++            const int channels = mask == AudioChannelLayout::LAYOUT_7POINT1 ? 8
++                    : mask == AudioChannelLayout::LAYOUT_5POINT1 ? 6 : 0;
++            if (channels && mFrameSizeBytes == channels * sizeof(int16_t)) {
++                auto* sample = static_cast<int16_t*>(buffer);
++                // Android: FL FR FC LFE BL BR [SL SR]. HDA: FL FR BL BR FC LFE [SL SR].
++                for (size_t i = 0; i < frameCount; ++i, sample += channels) {
++                    std::rotate(sample + 2, sample + 4, sample + 6);
++                }
++            }
++        }
++        return StreamAlsaMonoPipe::transfer(buffer, frameCount, actualFrameCount, latencyMs);
      }
-@@ -177,7 +219,16 @@ bool StreamPrimary::isStubStream() {
+     // This is a workaround for the emulator implementation which has a host-side buffer
+     // and is not being able to achieve real-time behavior similar to ADSPs (b/302587331).
+@@ -152,6 +266,8 @@
+         const bool useStubDriver = devices.empty() || useStubStream(mIsInput, devices[0]);
+         std::lock_guard l(mLock);
+         mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        mHdmi = !useStubDriver && !mIsInput &&
++                devices[0].type.connection == AudioDeviceDescription::CONNECTION_HDMI;
+     }
+     if (!devices.empty()) {
+         auto streamDataProcessor = getContext().getStreamDataProcessor().lock();
+@@ -177,7 +293,16 @@
  // static
  StreamPrimary::AlsaDeviceId StreamPrimary::getCardAndDeviceId(
          const std::vector<AudioDevice>& devices) {
