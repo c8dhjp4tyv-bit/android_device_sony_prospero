@@ -36,6 +36,15 @@ typedef enum ProsperoVideoPixelFormat {
     PROSPERO_VIDEO_P010,
 } ProsperoVideoPixelFormat;
 
+typedef struct ProsperoHdrStaticInfo {
+    /* Red, green, blue, white. Zero denotes unreported metadata. */
+    float chromaticity[4][2];
+    float max_luminance;
+    float min_luminance;
+    float max_cll;
+    float max_fall;
+} ProsperoHdrStaticInfo;
+
 /* Nonnegative return values are above; negative values are FFmpeg errors.
  * Calls for the same decoder must be serialized. Strides are in bytes. */
 typedef struct ProsperoAvcFrame {
@@ -51,6 +60,7 @@ typedef struct ProsperoAvcFrame {
     int color_transfer;
     int color_matrix;
     int color_range;
+    ProsperoHdrStaticInfo hdr_static;
     /* Microseconds, or INT64_MIN if unavailable. */
     int64_t pts_us;
     /* Caller-supplied packet identity, preserved across frame reordering. */

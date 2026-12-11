@@ -10,6 +10,7 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
 #include <libavutil/mem.h>
+#include <libavutil/mastering_display_metadata.h>
 
 /* H.264 pictures are coded in macroblocks (1080 visible rows use 1088 coded rows). */
 #define PROSPERO_AVC_MAX_CODED_HEIGHT ((PROSPERO_AVC_MAX_HEIGHT + 15) & ~15)
@@ -248,6 +249,30 @@ int prospero_avc_drain(ProsperoAvc *decoder) {
     return decoder ? normalize_result(avcodec_send_packet(decoder->codec, NULL)) : AVERROR(EINVAL);
 }
 
+static void read_hdr_static(const AVFrame *hw, ProsperoHdrStaticInfo *hdr) {
+    const AVFrameSideData *side = av_frame_get_side_data(hw, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+    if (side && side->size >= sizeof(AVMasteringDisplayMetadata)) {
+        const AVMasteringDisplayMetadata *mastering = (const AVMasteringDisplayMetadata *)side->data;
+        if (mastering->has_primaries) {
+            for (int c = 0; c < 2; ++c) {
+                for (int i = 0; i < 3; ++i)
+                    hdr->chromaticity[i][c] = av_q2d(mastering->display_primaries[i][c]);
+                hdr->chromaticity[3][c] = av_q2d(mastering->white_point[c]);
+            }
+        }
+        if (mastering->has_luminance) {
+            hdr->max_luminance = av_q2d(mastering->max_luminance);
+            hdr->min_luminance = av_q2d(mastering->min_luminance);
+        }
+    }
+    side = av_frame_get_side_data(hw, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
+    if (side && side->size >= sizeof(AVContentLightMetadata)) {
+        const AVContentLightMetadata *light = (const AVContentLightMetadata *)side->data;
+        hdr->max_cll = light->MaxCLL;
+        hdr->max_fall = light->MaxFALL;
+    }
+}
+
 int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     if (!decoder || !frame) return AVERROR(EINVAL);
     *frame = (ProsperoAvcFrame){0};
@@ -308,6 +333,8 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
         .color_matrix = hw->colorspace, .color_range = hw->color_range,
         .pts_us = pts, .work_id = work_id,
     };
+    if (p010 && hw->color_trc == AVCOL_TRC_SMPTE2084)
+        read_hdr_static(hw, &frame->hdr_static);
     ret = PROSPERO_AVC_OK;
 
 done:

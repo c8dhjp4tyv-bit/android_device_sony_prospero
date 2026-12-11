@@ -137,6 +137,7 @@ public:
                               C2Config::LEVEL_AVC_4_1});
             break;
         case ProsperoDecoder::Hevc:
+            addHdrStaticInfo();
             addProfileLevels({C2Config::PROFILE_HEVC_MAIN, C2Config::PROFILE_HEVC_MAIN_10},
                              {C2Config::LEVEL_HEVC_MAIN_1, C2Config::LEVEL_HEVC_MAIN_2,
                               C2Config::LEVEL_HEVC_MAIN_2_1, C2Config::LEVEL_HEVC_MAIN_3,
@@ -175,6 +176,26 @@ public:
             .withSetter(MergeColor, defaultColor_, codedColor_).build());
     }
 private:
+    void addHdrStaticInfo() {
+        addParameter(DefineParam(hdrStatic_, C2_PARAMKEY_HDR_STATIC_INFO)
+            .withDefault(new C2StreamHdrStaticMetadataInfo::output(0u, C2HdrStaticMetadataStruct{}))
+            .withFields({C2F(hdrStatic_, mastering.red.x).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.red.y).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.green.x).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.green.y).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.blue.x).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.blue.y).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.white.x).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.white.y).inRange(0, 1),
+                         C2F(hdrStatic_, mastering.maxLuminance).inRange(0, 65535),
+                         C2F(hdrStatic_, mastering.minLuminance).inRange(0, 6.5535),
+                         C2F(hdrStatic_, maxCll).inRange(0, 65535),
+                         C2F(hdrStatic_, maxFall).inRange(0, 65535)})
+            .withSetter(+[](bool, C2P<C2StreamHdrStaticMetadataInfo::output>&) {
+                return C2R::Ok();
+            }).build());
+    }
+
     void addProfileLevels(std::initializer_list<C2Config::profile_t> profiles,
                           std::initializer_list<C2Config::level_t> levels) {
         addParameter(DefineParam(profile_, C2_PARAMKEY_PROFILE_LEVEL)
@@ -228,6 +249,7 @@ private:
     }
 
     std::shared_ptr<C2PortActualDelayTuning::output> delay_;
+    std::shared_ptr<C2StreamHdrStaticMetadataInfo::output> hdrStatic_;
     std::shared_ptr<C2StreamPictureSizeInfo::output> size_;
     std::shared_ptr<C2StreamPixelFormatInfo::output> pixel_;
     std::shared_ptr<C2StreamProfileLevelInfo::input> profile_;
@@ -471,6 +493,7 @@ private:
         width_ = height_ = 0;
         format_ = 0;
         codedColor_.reset();
+        outputHdr_.reset();
         outputColor_.reset();
     }
 
@@ -607,6 +630,27 @@ private:
         return intf()->query_vb({color}, {}, C2_MAY_BLOCK, nullptr);
     }
 
+    bool updateHdrStatic(const ProsperoAvcFrame& frame, const std::shared_ptr<C2Buffer>& buffer,
+                         std::shared_ptr<C2StreamHdrStaticMetadataInfo::output>* info) {
+        if (info_.codec != ProsperoDecoder::Hevc) return false;
+        const auto& p = frame.hdr_static.chromaticity;
+        C2HdrStaticMetadataStruct metadata{};
+        metadata.mastering.red = {p[0][0], p[0][1]};
+        metadata.mastering.green = {p[1][0], p[1][1]};
+        metadata.mastering.blue = {p[2][0], p[2][1]};
+        metadata.mastering.white = {p[3][0], p[3][1]};
+        metadata.mastering.maxLuminance = frame.hdr_static.max_luminance;
+        metadata.mastering.minLuminance = frame.hdr_static.min_luminance;
+        metadata.maxCll = frame.hdr_static.max_cll;
+        metadata.maxFall = frame.hdr_static.max_fall;
+        *info = std::make_shared<C2StreamHdrStaticMetadataInfo::output>(0u, metadata);
+        if (metadata.mastering.maxLuminance > 0 || metadata.maxCll > 0 || metadata.maxFall > 0)
+            buffer->setInfo(*info);
+        const bool changed = !outputHdr_ || *outputHdr_ != **info;
+        outputHdr_ = **info;
+        return changed;
+    }
+
     c2_status_t collect(const std::unique_ptr<C2Work>* current, const std::shared_ptr<C2BlockPool>& pool,
                         bool* backendEos, bool draining = false) {
         *backendEos = false;
@@ -681,13 +725,17 @@ private:
             const bool colorChanged = outputColor_ != colorValues;
             outputColor_ = colorValues;
 
-            const auto complete = [buffer, size, changed, format, formatChanged, color, colorChanged](
+            std::shared_ptr<C2StreamHdrStaticMetadataInfo::output> hdr;
+            const bool hdrChanged = updateHdrStatic(frame, buffer, &hdr);
+            const auto complete = [buffer, size, changed, format, formatChanged, color, colorChanged,
+                                   hdr, hdrChanged](
                     const std::unique_ptr<C2Work>& work, C2FrameData::flags_t flags) {
                 auto& out = work->worklets.front()->output;
                 fill(*work, out, flags, buffer);
                 if (changed) out.configUpdate.push_back(C2Param::Copy(size));
                 if (formatChanged) out.configUpdate.push_back(C2Param::Copy(format));
                 if (colorChanged) out.configUpdate.push_back(C2Param::Copy(*color));
+                if (hdrChanged) out.configUpdate.push_back(C2Param::Copy(*hdr));
                 work->result = C2_OK;
                 work->workletsProcessed = 1;
             };
@@ -737,6 +785,7 @@ private:
     std::unordered_set<uint64_t> pending_;
     std::unordered_map<uint64_t, InputToken> trackedInputs_;
     std::optional<std::array<int, 4>> codedColor_;
+    std::optional<C2StreamHdrStaticMetadataInfo::output> outputHdr_;
     std::optional<std::array<uint32_t, 4>> outputColor_;
     int width_ = 0;
     int height_ = 0;
