@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "prospero_encoder.h"
 
+#include <android/log.h>
 #include <errno.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +12,7 @@
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
+#include <libavutil/log.h>
 #include <libavutil/mathematics.h>
 #include <libavutil/opt.h>
 
@@ -20,6 +23,32 @@ struct ProsperoEncoder {
     AVFrame* picture;
     AVPacket* packet;
 };
+
+static void android_av_log(void* ctx, int level, const char* format, va_list args) {
+    if (level < AV_LOG_PANIC || level > AV_LOG_WARNING) return;
+    char message[1024];
+    int prefix = 1;
+    const int size = av_log_format_line2(ctx, level, format, args, message, sizeof(message), &prefix);
+    if (size > 0) {
+        __android_log_write(level <= AV_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN,
+                            "ProsperoFFmpeg", message);
+    }
+}
+
+/* The Codec2 service keeps this backend loaded for the process lifetime. */
+static void install_av_log(void) {
+    av_log_set_callback(android_av_log);
+}
+
+static pthread_once_t log_once = PTHREAD_ONCE_INIT;
+
+static int vulkan_failure(const char* operation, int result) {
+    char error[AV_ERROR_MAX_STRING_SIZE];
+    av_make_error_string(error, sizeof(error), result);
+    __android_log_print(ANDROID_LOG_ERROR, "ProsperoFFmpeg", "%s: %s (%d)",
+                        operation, error, result);
+    return result;
+}
 
 static int normalize_result(int result) {
     if (result == AVERROR(EAGAIN)) return PROSPERO_ENCODE_AGAIN;
@@ -39,8 +68,9 @@ static int av_profile(ProsperoEncodeProfile profile) {
 }
 
 static int open_device(AVBufferRef** device, ProsperoEncodeCodec codec) {
+    pthread_once(&log_once, install_av_log);
     int result = av_hwdevice_ctx_create(device, AV_HWDEVICE_TYPE_VULKAN, NULL, NULL, 0);
-    if (result < 0) return result;
+    if (result < 0) return vulkan_failure("av_hwdevice_ctx_create", result);
     const AVHWDeviceContext* hw = (const AVHWDeviceContext*)(*device)->data;
     const AVVulkanDeviceContext* vk = hw->hwctx;
     VkPhysicalDeviceDriverProperties driver = {
@@ -63,7 +93,7 @@ static int open_device(AVBufferRef** device, ProsperoEncodeCodec codec) {
             return 0;
         }
     }
-    return AVERROR(ENOSYS);
+    return vulkan_failure("No Vulkan Video encode queue for codec", AVERROR(ENOSYS));
 }
 
 int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c) {
@@ -120,13 +150,13 @@ int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c
     vkframes->format[0] = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
     vkframes->usage = VK_IMAGE_USAGE_VIDEO_ENCODE_SRC_BIT_KHR | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     int result = av_hwframe_ctx_init(av->hw_frames_ctx);
-    if (result < 0) return result;
+    if (result < 0) return vulkan_failure("av_hwframe_ctx_init (encode input)", result);
     result = av_opt_set(av->priv_data, "rc_mode", c->cbr ? "cbr" : "vbr", 0);
-    if (result < 0) return result;
+    if (result < 0) return vulkan_failure("encoder rate control", result);
     result = av_opt_set_int(av->priv_data, "async_depth", 1, 0);
-    if (result < 0) return result;
+    if (result < 0) return vulkan_failure("encoder async depth", result);
     result = avcodec_open2(av, encoder, NULL);
-    if (result < 0) return result;
+    if (result < 0) return vulkan_failure(encoder->name, result);
     if (av->coded_width != frames->width || av->coded_height != frames->height ||
         !av->extradata || av->extradata_size <= 0) {
         return AVERROR_INVALIDDATA;
