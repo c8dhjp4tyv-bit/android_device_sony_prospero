@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #define LOG_TAG "ProsperoDecoderComponent"
+#define ATRACE_TAG ATRACE_TAG_VIDEO
 
 #include "ProsperoAvcComponent.h"
 #include "prospero_avc.h"
@@ -14,6 +15,7 @@
 #include <log/log.h>
 #include <media/stagefright/foundation/ColorUtils.h>
 #include <system/graphics.h>
+#include <utils/Trace.h>
 
 #include <array>
 #include <atomic>
@@ -242,32 +244,40 @@ uint32_t outputFormat(const ProsperoAvcFrame& frame) {
 
 // Flexible 8-bit output can be planar or shared chroma; P010 uses 16-bit
 // little-endian words with the ten sample bits in the high positions.
-bool copyPlane(uint8_t* dst, const C2PlaneInfo& layout, const uint8_t* src,
-               int stride, int sourceStep, int cols, int rows, int sampleBytes) {
+bool validPlane(const uint8_t* dst, const C2PlaneInfo& layout, int cols, int sampleBytes) {
     const bool p010 = sampleBytes == 2;
-    if (!dst || !src || cols <= 0 || rows <= 0 || layout.colInc < sampleBytes ||
-        layout.rowInc <= 0 || layout.allocatedDepth != (p010 ? 16 : 8) ||
-        layout.bitDepth != (p010 ? 10 : 8) || layout.rightShift != (p010 ? 6 : 0) ||
-        stride < sampleBytes + (cols - 1) * sourceStep ||
-        static_cast<int64_t>(layout.rowInc) <
-                sampleBytes + static_cast<int64_t>(cols - 1) * layout.colInc) {
-        return false;
+    return dst && cols > 0 && layout.colInc >= sampleBytes && layout.rowInc > 0 &&
+        layout.allocatedDepth == static_cast<uint32_t>(p010 ? 16 : 8) &&
+        layout.bitDepth == static_cast<uint32_t>(p010 ? 10 : 8) &&
+        layout.rightShift == static_cast<uint32_t>(p010 ? 6 : 0) &&
+        static_cast<int64_t>(layout.rowInc) >=
+            sampleBytes + static_cast<int64_t>(cols - 1) * layout.colInc;
+}
+
+void copyRows(uint8_t* dst, int dstStride, const uint8_t* src, int srcStride, int bytes, int rows) {
+    if (dstStride == bytes && srcStride == bytes) {
+        std::memcpy(dst, src, static_cast<size_t>(bytes) * rows);
+        return;
     }
     for (int y = 0; y < rows; ++y) {
-        if (layout.colInc == sampleBytes && sourceStep == sampleBytes) {
-            std::memcpy(dst, src, static_cast<size_t>(cols) * sampleBytes);
-        } else {
-            for (int x = 0; x < cols; ++x) {
-                std::memcpy(dst + static_cast<ptrdiff_t>(x) * layout.colInc,
-                            src + x * sourceStep, sampleBytes);
-            }
-        }
-        if (y + 1 < rows) {
-            dst += layout.rowInc;
-            src += stride;
+        std::memcpy(dst + static_cast<ptrdiff_t>(y) * dstStride,
+                    src + static_cast<ptrdiff_t>(y) * srcStride, bytes);
+    }
+}
+
+void copyPlane(uint8_t* dst, const C2PlaneInfo& layout, const uint8_t* src,
+               int stride, int sourceStep, int cols, int rows, int sampleBytes) {
+    if (layout.colInc == sampleBytes && sourceStep == sampleBytes) {
+        copyRows(dst, layout.rowInc, src, stride, cols * sampleBytes, rows);
+        return;
+    }
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < cols; ++x) {
+            std::memcpy(dst + static_cast<ptrdiff_t>(y) * layout.rowInc +
+                                static_cast<ptrdiff_t>(x) * layout.colInc,
+                        src + static_cast<ptrdiff_t>(y) * stride + x * sourceStep, sampleBytes);
         }
     }
-    return true;
 }
 
 void fill(const C2Work& work, C2FrameData& output, C2FrameData::flags_t flags,
@@ -378,6 +388,7 @@ protected:
             if (pending_.size() >= kMaxPending) { fail(work.get(), C2_CORRUPTED); return; }
             ProsperoInput* input = nullptr;
             auto send = [&]() {
+                ATRACE_NAME("ProsperoVideo/submit");
                 return backend().send(decoder_.get(), bytes, size,
                                       work->input.ordinal.timestamp.peekll(), INT64_MIN, id,
                                       info_.codec == ProsperoDecoder::Hevc ? &input : nullptr);
@@ -526,11 +537,19 @@ private:
         const uint32_t width = static_cast<uint32_t>(frame.width);
         const uint32_t height = static_cast<uint32_t>(frame.height);
         const int sampleBytes = frame.pixel_format == PROSPERO_VIDEO_P010 ? 2 : 1;
-        c2_status_t status = pool->fetchGraphicBlock(width, height, outputFormat(frame),
-            {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
+        const int rowBytes = frame.width * sampleBytes;
+        if (frame.stride_y < rowBytes || frame.stride_uv < rowBytes ||
+            (frame.width & 1) || (frame.height & 1)) return C2_CORRUPTED;
+        c2_status_t status;
+        {
+            ATRACE_NAME("ProsperoVideo/gralloc-dequeue");
+            status = pool->fetchGraphicBlock(width, height, outputFormat(frame),
+                {C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE}, &block);
+        }
         if (status != C2_OK) return status;
         if (!block) return C2_NO_MEMORY;
         {
+            ATRACE_NAME("ProsperoVideo/gralloc-map-and-copy");
             C2GraphicView view = block->map().get();
             if (view.error() != C2_OK) return view.error();
             const auto layout = view.layout();
@@ -540,13 +559,27 @@ private:
             const auto v = C2PlanarLayout::PLANE_V;
             if (!data || layout.type != C2PlanarLayout::TYPE_YUV || layout.numPlanes < 3 ||
                 view.width() < width || view.height() < height ||
-                !copyPlane(data[y], layout.planes[y], frame.y, frame.stride_y,
-                           sampleBytes, frame.width, frame.height, sampleBytes) ||
-                !copyPlane(data[u], layout.planes[u], frame.uv, frame.stride_uv,
-                           2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes) ||
-                !copyPlane(data[v], layout.planes[v], frame.uv + sampleBytes, frame.stride_uv,
-                           2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes)) {
+                !validPlane(data[y], layout.planes[y], frame.width, sampleBytes) ||
+                !validPlane(data[u], layout.planes[u], frame.width / 2, sampleBytes) ||
+                !validPlane(data[v], layout.planes[v], frame.width / 2, sampleBytes)) {
                 return C2_CORRUPTED;
+            }
+            ATRACE_NAME("ProsperoVideo/gralloc-copy");
+            copyPlane(data[y], layout.planes[y], frame.y, frame.stride_y,
+                      sampleBytes, frame.width, frame.height, sampleBytes);
+            const auto& up = layout.planes[u];
+            const auto& vp = layout.planes[v];
+            if (up.rootIx == vp.rootIx && up.colInc == 2 * sampleBytes && up.colInc == vp.colInc &&
+                up.rowInc == vp.rowInc && up.rowInc >= rowBytes &&
+                data[v] == data[u] + sampleBytes) {
+                // Don't walk a WC AMD gralloc allocation twice with interleaved
+                // byte stores. NV12/P010 already match the downloaded format.
+                copyRows(data[u], up.rowInc, frame.uv, frame.stride_uv, rowBytes, frame.height / 2);
+            } else {
+                copyPlane(data[u], up, frame.uv, frame.stride_uv,
+                          2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes);
+                copyPlane(data[v], vp, frame.uv + sampleBytes, frame.stride_uv,
+                          2 * sampleBytes, frame.width / 2, frame.height / 2, sampleBytes);
             }
         }
         *buffer = createGraphicBuffer(block, C2Rect(width, height));
@@ -583,7 +616,11 @@ private:
         Complete lastVp9Output;
         for (;;) {
             ProsperoAvcFrame frame{};
-            const int rc = backend().receive(decoder_.get(), &frame);
+            int rc;
+            {
+                ATRACE_NAME("ProsperoVideo/receive-and-download");
+                rc = backend().receive(decoder_.get(), &frame);
+            }
             if (rc == PROSPERO_AVC_AGAIN) {
                 if (info_.codec == ProsperoDecoder::Vp9 && current) {
                     const auto id = (*current)->input.ordinal.frameIndex.peekull();

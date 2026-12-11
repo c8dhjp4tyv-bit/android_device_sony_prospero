@@ -43,7 +43,6 @@
             <Limit name="block-count" range="16-34816" />
             <Limit name="blocks-per-second" range="16-1044480" />
             <Limit name="frame-rate" range="1-30" />
-            <Limit name="performance-point-4096x2160" value="30" />
             <Limit name="bitrate" range="1-25000000" />
             <Limit name="concurrent-instances" max="2" />
         </MediaCodec>
@@ -54,7 +53,6 @@
             <Limit name="block-count" range="16-34816" />
             <Limit name="blocks-per-second" range="16-1044480" />
             <Limit name="frame-rate" range="1-30" />
-            <Limit name="performance-point-4096x2160" value="30" />
             <Limit name="bitrate" range="1-60000000" />
             <Limit name="concurrent-instances" max="2" />
         </MediaCodec>
