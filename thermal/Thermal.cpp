@@ -55,13 +55,18 @@ float readTempLimit() {
     return readInt(kTempLimit, &limit) ? limit : NAN;
 }
 
-TemperatureThreshold threshold(const std::string& name, TemperatureType type, float limit) {
+TemperatureThreshold threshold(const std::string& name, TemperatureType type,
+                               float limit, float critical) {
     TemperatureThreshold out;
     out.name = name;
     out.type = type;
     out.hotThrottlingThresholds.assign(7, NAN);
     out.coldThrottlingThresholds.assign(7, NAN);
-    out.hotThrottlingThresholds[static_cast<int>(kThrottled)] = limit;
+    if (type == TemperatureType::GPU) {
+        out.hotThrottlingThresholds[static_cast<int>(kThrottled)] = limit;
+    } else if (type == TemperatureType::CPU) {
+        out.hotThrottlingThresholds[static_cast<int>(ThrottlingSeverity::CRITICAL)] = critical;
+    }
     return out;
 }
 
@@ -85,6 +90,8 @@ Thermal::Thermal() {
     sensors_ = {{"soc", TemperatureType::CPU, fan + "/temp1_input"},
                 {"gpu", TemperatureType::GPU, gpu + "/temp1_input"}};
     fan_path_ = fan + "/pwm1";
+    int critical;
+    if (readInt(fan + "/temp1_crit", &critical)) critical_ = critical / 1000.0f;
     throttled_path_ = std::string(kGpu) + "/ps5-gpufreq/thermal_throttled";
     fan_value_ = readFan().value;
     poller_ = std::thread(&Thermal::poll, this);
@@ -105,7 +112,12 @@ Temperature Thermal::readTemperature(const Sensor& sensor, bool throttled) const
     out.type = sensor.type;
     int millidegrees;
     out.value = readInt(sensor.path, &millidegrees) ? millidegrees / 1000.0f : NAN;
-    out.throttlingStatus = throttled ? kThrottled : ThrottlingSeverity::NONE;
+    if (sensor.type == TemperatureType::CPU && out.value >= critical_) {
+        out.throttlingStatus = ThrottlingSeverity::CRITICAL;
+    } else {
+        out.throttlingStatus = sensor.type == TemperatureType::GPU && throttled
+                ? kThrottled : ThrottlingSeverity::NONE;
+    }
     return out;
 }
 
@@ -120,7 +132,7 @@ CoolingDevice Thermal::readFan() {
 }
 
 void Thermal::poll() {
-    bool throttled = false;
+    std::vector<ThrottlingSeverity> last(sensors_.size(), ThrottlingSeverity::NONE);
     float limit = readTempLimit();
     std::unique_lock<std::mutex> lock(mutex_);
     while (!stop_cv_.wait_for(lock, kPollInterval, [this] { return stop_; })) {
@@ -134,21 +146,23 @@ void Thermal::poll() {
         CoolingDevice fan = readFan();
         std::vector<std::shared_ptr<ndk::ICInterface>> dead;
 
-        for (const Sensor& sensor : sensors_) {
+        for (size_t i = 0; i < sensors_.size(); ++i) {
+            const Sensor& sensor = sensors_[i];
             Temperature temperature = readTemperature(sensor, now_throttled);
             bool limit_changed = !(now_limit == limit || (std::isnan(now_limit) && std::isnan(limit)));
             for (const auto& r : thermal) {
                 if (r.type && *r.type != sensor.type) continue;
                 ScopedAStatus status = ScopedAStatus::ok();
-                if (now_throttled != throttled) {
+                if (temperature.throttlingStatus != last[i]) {
                     status = r.callback->notifyThrottling(temperature);
                 }
-                if (status.isOk() && limit_changed) {
+                if (status.isOk() && limit_changed && sensor.type == TemperatureType::GPU) {
                     status = r.callback->notifyThresholdChanged(
-                            threshold(sensor.name, sensor.type, now_limit));
+                            threshold(sensor.name, sensor.type, now_limit, critical_));
                 }
                 if (status.getStatus() == STATUS_DEAD_OBJECT) dead.push_back(r.callback);
             }
+            last[i] = temperature.throttlingStatus;
         }
         for (const auto& r : cooling) {
             if (fan.value == fan_value_ || (r.type && *r.type != fan.type)) continue;
@@ -156,7 +170,6 @@ void Thermal::poll() {
                 dead.push_back(r.callback);
             }
         }
-        throttled = now_throttled;
         limit = now_limit;
 
         fan_value_ = fan.value;
@@ -200,7 +213,7 @@ ScopedAStatus Thermal::getTemperatureThresholds(std::vector<TemperatureThreshold
     float limit = readTempLimit();
     out->clear();
     for (const Sensor& sensor : sensors_) {
-        out->push_back(threshold(sensor.name, sensor.type, limit));
+        out->push_back(threshold(sensor.name, sensor.type, limit, critical_));
     }
     return ScopedAStatus::ok();
 }

@@ -8,6 +8,7 @@
 #include <aidl/android/hardware/thermal/BnThermal.h>
 
 #include <atomic>
+#include <limits>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
@@ -67,6 +68,7 @@ class Thermal : public BnThermal {
 
     std::vector<Sensor> sensors_;
     std::string fan_path_;
+    float critical_ = std::numeric_limits<float>::quiet_NaN();
     std::string throttled_path_;
 
     std::atomic<int64_t> fan_value_ = 0;  // last fan reading
