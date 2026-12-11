@@ -13,3 +13,5 @@ HDMI is an external output: `Ps5AudioOverlay` lets Android connect it from the H
 Public USB storage is enabled only when [`system-vold-prospero-boot-disk.patch`](patches/system-vold-prospero-boot-disk.patch) is applied to `system/vold`. The guard excludes the disk that backs the mounted `/metadata` partition before vold can offer it for formatting.
 
 Vendor files come from a [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware) checkout through `./extract-files.py <linux-firmware>`. `ps5_vcn.bin` is `navi10_vcn.bin` patched by that script. The AMD license only allows unmodified copies, so it is generated locally and not kept in the vendor repository.
+
+Hardware status on the PS5 Slim. Verified: AVC, HEVC Main/Main10 and VP9 decode up to 2160p, AVC and HEVC encode at 1080p, thermal and fan reporting, factory Wi-Fi and Bluetooth addresses, and the boot disk staying out of public volumes. Not yet tested: HDMI-CEC, HDR10 output, surround PCM and compressed passthrough, DualSense LEDs, Wi-Fi Direct and mounting a second USB disk.
