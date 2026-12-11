@@ -128,7 +128,8 @@ public:
         noTimeStretch();
 
         addParameter(DefineParam(usage_, C2_PARAMKEY_INPUT_STREAM_USAGE)
-            .withConstValue(new C2StreamUsageTuning::input(0u, C2MemoryUsage::CPU_READ))
+            .withConstValue(new C2StreamUsageTuning::input(
+                    0u, uint64_t{C2MemoryUsage::CPU_READ} | C2AndroidMemoryUsage::HW_CODEC_READ))
             .build());
         addParameter(DefineParam(attributes_, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
             .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL))
