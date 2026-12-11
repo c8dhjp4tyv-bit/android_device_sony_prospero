@@ -16,3 +16,8 @@ allow hal_health_default sysfs_prospero_usb:dir r_dir_perms;
 allow hal_health_default sysfs_prospero_usb:file r_file_perms;
 allow init sysfs_prospero_usb:file w_file_perms;
 allow vold sysfs_prospero_usb:file w_file_perms;
+
+# InputReader drives the controller's LEDs directly, not via the chassis HAL.
+type sysfs_prospero_controller_leds, fs_type, sysfs_type;
+allow system_server sysfs_prospero_controller_leds:dir r_dir_perms;
+allow system_server sysfs_prospero_controller_leds:file rw_file_perms;

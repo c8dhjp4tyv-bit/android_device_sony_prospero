@@ -6,3 +6,9 @@
 # The stock Linux HCI HAL unblocks the controller on open and blocks it on close.
 /dev/rfkill    0660    root    bluetooth
 /dev/cec*      0660    system  system
+
+# DualSense and DualSense Edge, on both USB and Bluetooth HID buses.
+/sys/bus/hid/devices/000*:054C:0CE6.* leds/*/brightness      0664 system system
+/sys/bus/hid/devices/000*:054C:0CE6.* leds/*/multi_intensity  0664 system system
+/sys/bus/hid/devices/000*:054C:0DF2.* leds/*/brightness      0664 system system
+/sys/bus/hid/devices/000*:054C:0DF2.* leds/*/multi_intensity  0664 system system
