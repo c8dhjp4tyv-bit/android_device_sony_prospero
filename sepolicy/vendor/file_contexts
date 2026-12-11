@@ -26,5 +26,7 @@
 /(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.prospero u:object_r:hal_health_default_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.prospero u:object_r:hal_power_default_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.prospero u:object_r:hal_thermal_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.tv\.hdmi-service\.prospero u:object_r:hal_tv_hdmi_cec_default_exec:s0
+/dev/cec[0-9]+                                                  u:object_r:prospero_cec_device:s0
 /(vendor|system/vendor)/firmware(/.*)?                         u:object_r:vendor_firmware_file:s0
 /sys/devices/.*/power_supply/ps-controller-battery-[0-9a-f:]+/wakeup[0-9]+(/.*)? u:object_r:sysfs_wakeup:s0

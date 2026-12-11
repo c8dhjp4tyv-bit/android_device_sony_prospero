@@ -92,6 +92,17 @@ PRODUCT_PROPERTY_OVERRIDES += \
 PRODUCT_VENDOR_PROPERTIES += \
     ro.surface_flinger.game_default_frame_rate_override=0
 
+## HDMI-CEC
+# A TV-form-factor Android device that acts as an HDMI source, not a TV sink.
+PRODUCT_SYSTEM_PROPERTIES += \
+    ro.hdmi.cec_device_types=playback_device
+
+PRODUCT_COPY_FILES += \
+    frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
+
+PRODUCT_PACKAGES += \
+    android.hardware.tv.hdmi-service.prospero
+
 ## Graphics
 # GLES via ANGLE on Vulkan. Vulkan driver: RADV (vulkan.radv, built from
 # external/mesa3d with the ps5radv Soong modules); SwiftShader (vulkan.pastel)
