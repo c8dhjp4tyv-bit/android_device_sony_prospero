@@ -28,7 +28,7 @@ DEVICE_MATRIX_FILE := $(DEVICE_PATH)/compatibility_matrix.xml
 # The PS5 loader picks boot_a or boot_b and appends this to cmdline.txt;
 # see initramfs/README.md.
 # Android's HDMI control service owns one-touch play.
-BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware androidboot.hardware=ps5 androidboot.selinux=enforcing ps5_cec.one_touch_play=0 fan.firmware_auto=1
+BOARD_KERNEL_CMDLINE := console=tty0 idle=halt preempt=full firmware_class.path=/vendor/firmware androidboot.hardware=ps5 androidboot.selinux=enforcing ps5_cec.one_touch_play=0
 # x86 has no DTB; header v1 keeps kernel and ramdisk in one standard image.
 BOARD_BOOT_HEADER_VERSION := 1
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
