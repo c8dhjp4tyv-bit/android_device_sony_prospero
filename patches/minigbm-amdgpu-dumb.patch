@@ -76,7 +76,7 @@ diff --git a/dumb_driver.c b/dumb_driver.c
 +	if (p010)
 +		drv_add_combinations(drv, (const uint32_t[]){ DRM_FORMAT_P010 }, 1,
 +				     &LINEAR_METADATA,
-+				     BO_USE_TEXTURE_MASK | BO_USE_HW_VIDEO_DECODER);
++				     BO_USE_TEXTURE_MASK | BO_USE_HW_VIDEO_DECODER | BO_USE_SCANOUT);
 +
  	return drv_modify_linear_combinations(drv);
 +}
