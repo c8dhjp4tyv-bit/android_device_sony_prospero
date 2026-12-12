@@ -1,0 +1,10 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+on fs
+    mount_all /vendor/etc/fstab.ps5 --early
+
+on late-fs
+    mount_all /vendor/etc/fstab.ps5 --late
