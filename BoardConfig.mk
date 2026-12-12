@@ -49,9 +49,6 @@ TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/fstab.ps5
 # minui must match the AMD primary plane's XRGB8888.
 TARGET_RECOVERY_PIXEL_FORMAT := BGRX_8888
 
-# SELinux
-BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
-
 # Metadata
 # /metadata holds the FBE encryption keys and the A/B OTA state.
 BOARD_USES_METADATA_PARTITION := true
