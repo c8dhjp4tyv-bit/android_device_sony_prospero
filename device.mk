@@ -17,6 +17,8 @@ TARGET_SENSORS_HAL := none
 TARGET_HAS_VIBRATOR := false
 TARGET_SUPPORTS_SUSPEND := true
 TARGET_SUPPORTS_USB_ACCESSORY_MODE := false
+TARGET_FOLLOWS_LATEST_VINTF_TARGET_LEVEL := true
+TARGET_USES_MAINLINE_COMMON_AB_DEFS := true
 
 $(call inherit-product, device/mainline/common/mainline_common.mk)
 ## a/b updates

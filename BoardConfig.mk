@@ -74,3 +74,8 @@ BOARD_PROSPERO_DYNAMIC_PARTITIONS_SIZE := $(shell expr $(BOARD_SUPER_PARTITION_S
 TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 TARGET_COPY_OUT_VENDOR := vendor
+
+# Graphics
+# radeonsi provides GBM/gralloc buffers, RADV (amd) provides Vulkan for ANGLE.
+BOARD_MESA3D_GALLIUM_DRIVERS := radeonsi
+BOARD_MESA3D_VULKAN_DRIVERS := amd
