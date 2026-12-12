@@ -32,8 +32,7 @@ TARGET_KERNEL_CONFIG := prospero_defconfig
 TARGET_KERNEL_SOURCE := kernel/sony/prospero
 
 # Boot image
-# x86 has no device tree blob and the loader reads only v0-v2 images, so v1 is
-# used here, which keeps kernel and ramdisk in a single boot image.
+# x86 has no device tree blob and the loader reads only v0-v2 images, so v1 is used here, which keeps kernel and ramdisk in a single boot image.
 BOARD_BOOT_HEADER_VERSION := 1
 # Tell mkbootimg to write a v1 header.
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
