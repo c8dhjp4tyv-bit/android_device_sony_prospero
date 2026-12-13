@@ -8,8 +8,10 @@
 #include <aidl/android/hardware/thermal/BnThermal.h>
 
 #include <atomic>
-#include <limits>
 #include <condition_variable>
+#include <cstdint>
+#include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -52,11 +54,13 @@ class Thermal : public BnThermal {
         TemperatureType type;
         std::string path;
     };
+
     template <typename T, typename Type>
     struct Registration {
         std::shared_ptr<T> callback;
         std::optional<Type> type;
     };
+
     using ThermalRegistration = Registration<IThermalChangedCallback, TemperatureType>;
     using CoolingRegistration = Registration<ICoolingDeviceChangedCallback, CoolingType>;
 
@@ -70,10 +74,9 @@ class Thermal : public BnThermal {
     std::string fan_path_;
     float critical_ = std::numeric_limits<float>::quiet_NaN();
     std::string throttled_path_;
+    std::atomic<int64_t> fan_value_ = 0;
 
-    std::atomic<int64_t> fan_value_ = 0;  // last fan reading
-
-    std::mutex mutex_;  // everything below
+    std::mutex mutex_;  // Protects callback lists and stop_.
     std::vector<ThermalRegistration> thermal_callbacks_;
     std::vector<CoolingRegistration> cooling_callbacks_;
     bool stop_ = false;

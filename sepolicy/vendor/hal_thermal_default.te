@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# SoC and fan readings of the EMC, the GPU temperature and the
-# ps5_gpufreq temperature limit.
+# Read SoC and GPU temperatures, fan PWM and thermal limits.
 r_dir_file(hal_thermal_default, sysfs_thermal)
 r_dir_file(hal_thermal_default, sysfs_gpu)
