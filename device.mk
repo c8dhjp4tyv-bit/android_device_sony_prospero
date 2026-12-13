@@ -6,19 +6,19 @@
 LOCAL_PATH := device/sony/prospero
 
 # Audio
-PRODUCT_SOONG_NAMESPACES += frameworks/av/services/audiopolicy/config
+PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
-    frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml
+    $(PS5_AUDIO_COMMON)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
+    $(PS5_AUDIO_COMMON)/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml \
+    $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
+    $(PS5_AUDIO_COMMON)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
+    $(PS5_AUDIO_COMMON)/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml
 
 PRODUCT_PACKAGES += \
-    audio_policy_volumes.xml \
-    com.android.hardware.audio \
-    default_volume_tables.xml \
-    r_submix_audio_policy_configuration.xml \
-    usb_audio_policy_configuration.xml
+    com.android.hardware.audio
 
 $(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
 
