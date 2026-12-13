@@ -90,6 +90,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_SYSTEM_PROPERTIES += \
     ro.hdmi.cec_device_types=playback_device
 
+# Do not hold a wakelock while active source; the power button wakes the PS5.
+PRODUCT_SYSTEM_PROPERTIES += \
+    persist.sys.hdmi.keep_awake=false
+
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
 
