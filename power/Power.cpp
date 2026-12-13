@@ -28,8 +28,7 @@ ScopedAStatus Power::setMode(Mode type, bool enabled) {
         return ScopedAStatus::ok();
     }
     if (!enabled) {
-        // Pulsing orange while going to sleep; the kernel keeps it steady
-        // once the system is suspended.
+        // The kernel takes over the indicator during suspend.
         SetProperty(kIndicatorProp, "sleep");
         mSleepShown = true;
     } else if (mSleepShown) {

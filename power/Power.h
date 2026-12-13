@@ -38,8 +38,7 @@ class Power : public BnPower {
     ndk::ScopedAStatus sendCompositionUpdate(const CompositionUpdate& update) override;
 
   private:
-    // The indicator is only touched after the console has gone non-interactive
-    // once, so that init's boot indicator is left alone.
+    // Preserve the boot indicator until the first sleep transition.
     bool mSleepShown = false;
 };
 

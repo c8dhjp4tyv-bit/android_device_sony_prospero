@@ -91,7 +91,13 @@ public:
         headers = symbol<decltype(headers)>("prospero_encoder_headers");
     }
 
-    ~EncoderBackend() { if (handle_) dlclose(handle_); }
+    ~EncoderBackend() {
+        if (handle_) dlclose(handle_);
+    }
+
+    EncoderBackend(const EncoderBackend&) = delete;
+    EncoderBackend& operator=(const EncoderBackend&) = delete;
+
     bool available() const { return open && configure && close && send && receive && headers; }
 
     decltype(&prospero_encoder_open) open = nullptr;
@@ -102,10 +108,12 @@ public:
     decltype(&prospero_encoder_headers) headers = nullptr;
 
 private:
-    template<typename T> T symbol(const char* name) const {
+    template <typename T>
+    T symbol(const char* name) const {
         return reinterpret_cast<T>(dlsym(handle_, name));
     }
-    void* handle_;
+
+    void* const handle_;
 };
 
 const EncoderBackend& backend() {

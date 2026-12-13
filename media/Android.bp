@@ -1,52 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-cc_library_shared {
-    name: "libprospero_avc",
+cc_defaults {
+    name: "prospero_media_defaults",
     vendor: true,
     compile_multilib: "64",
     enabled: false,
     arch: {
-        x86_64: { enabled: true },
+        x86_64: {
+            enabled: true,
+        },
     },
-    srcs: ["prospero_avc.c"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+}
+
+cc_defaults {
+    name: "prospero_ffmpeg_defaults",
+    defaults: ["prospero_media_defaults"],
     header_libs: ["vulkan_headers"],
     shared_libs: [
         "libavcodec",
         "libavutil",
         "libvulkan",
     ],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_shared {
+    name: "libprospero_avc",
+    defaults: ["prospero_ffmpeg_defaults"],
+    srcs: ["prospero_avc.c"],
 }
 
 cc_library_shared {
     name: "libprospero_encoder",
-    vendor: true,
-    compile_multilib: "64",
-    enabled: false,
-    arch: {
-        x86_64: { enabled: true },
-    },
+    defaults: ["prospero_ffmpeg_defaults"],
     srcs: ["prospero_encoder.c"],
-    header_libs: ["vulkan_headers"],
-    shared_libs: [
-        "libavcodec",
-        "libavutil",
-        "liblog",
-        "libvulkan",
-    ],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
+    shared_libs: ["liblog"],
 }
 
-cc_library_static {
-    name: "libcodec2_prospero_encoder_component",
-    vendor: true,
-    defaults: ["libcodec2-impl-defaults"],
-    compile_multilib: "64",
-    enabled: false,
-    arch: {
-        x86_64: { enabled: true },
-    },
-    srcs: ["codec2/ProsperoEncoderComponent.cpp"],
+cc_defaults {
+    name: "prospero_codec2_defaults",
+    defaults: [
+        "libcodec2-impl-defaults",
+        "prospero_media_defaults",
+    ],
     export_include_dirs: ["codec2"],
     local_include_dirs: ["."],
     header_libs: ["libnativewindow_headers"],
@@ -56,27 +56,16 @@ cc_library_static {
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
     ],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
 }
 
 cc_library_static {
     name: "libcodec2_prospero_avc_component",
-    vendor: true,
-    defaults: ["libcodec2-impl-defaults"],
-    compile_multilib: "64",
-    enabled: false,
-    arch: {
-        x86_64: { enabled: true },
-    },
+    defaults: ["prospero_codec2_defaults"],
     srcs: ["codec2/ProsperoAvcComponent.cpp"],
-    export_include_dirs: ["codec2"],
-    local_include_dirs: ["."],
-    header_libs: ["libnativewindow_headers"],
-    shared_libs: [
-        "libcodec2_soft_common",
-        "libdl",
-        "libsfplugin_ccodec_utils",
-        "libstagefright_foundation",
-    ],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
+}
+
+cc_library_static {
+    name: "libcodec2_prospero_encoder_component",
+    defaults: ["prospero_codec2_defaults"],
+    srcs: ["codec2/ProsperoEncoderComponent.cpp"],
 }

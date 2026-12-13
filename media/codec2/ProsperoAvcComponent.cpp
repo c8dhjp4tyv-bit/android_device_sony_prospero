@@ -59,21 +59,30 @@ public:
             ALOGE("Cannot load the Prospero decode backend: %s", dlerror());
             return;
         }
-        open = reinterpret_cast<decltype(open)>(dlsym(handle_, "prospero_video_open"));
-        close = reinterpret_cast<decltype(close)>(dlsym(handle_, "prospero_avc_close"));
-        send = reinterpret_cast<decltype(send)>(dlsym(handle_, "prospero_video_send"));
-        inputDone = reinterpret_cast<decltype(inputDone)>(dlsym(handle_, "prospero_video_input_done"));
-        freeInput = reinterpret_cast<decltype(freeInput)>(dlsym(handle_, "prospero_video_input_free"));
-        drain = reinterpret_cast<decltype(drain)>(dlsym(handle_, "prospero_avc_drain"));
-        receive = reinterpret_cast<decltype(receive)>(dlsym(handle_, "prospero_avc_receive"));
-        flush = reinterpret_cast<decltype(flush)>(dlsym(handle_, "prospero_avc_flush"));
+
+        open = symbol<decltype(open)>("prospero_video_open");
+        close = symbol<decltype(close)>("prospero_avc_close");
+        send = symbol<decltype(send)>("prospero_video_send");
+        inputDone = symbol<decltype(inputDone)>("prospero_video_input_done");
+        freeInput = symbol<decltype(freeInput)>("prospero_video_input_free");
+        drain = symbol<decltype(drain)>("prospero_avc_drain");
+        receive = symbol<decltype(receive)>("prospero_avc_receive");
+        flush = symbol<decltype(flush)>("prospero_avc_flush");
+
         if (!available()) ALOGE("Incomplete Prospero decode backend");
     }
 
-    ~AvcBackend() { if (handle_) dlclose(handle_); }
+    ~AvcBackend() {
+        if (handle_) dlclose(handle_);
+    }
+
     AvcBackend(const AvcBackend&) = delete;
     AvcBackend& operator=(const AvcBackend&) = delete;
-    bool available() const { return open && close && send && inputDone && freeInput && drain && receive && flush; }
+
+    bool available() const {
+        return open && close && send && inputDone && freeInput &&
+               drain && receive && flush;
+    }
 
     decltype(&prospero_video_open) open = nullptr;
     decltype(&prospero_avc_close) close = nullptr;
@@ -85,6 +94,11 @@ public:
     decltype(&prospero_avc_flush) flush = nullptr;
 
 private:
+    template <typename T>
+    T symbol(const char* name) const {
+        return reinterpret_cast<T>(dlsym(handle_, name));
+    }
+
     void* const handle_;
 };
 

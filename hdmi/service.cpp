@@ -44,8 +44,7 @@ ScopedAStatus unsupported() {
     return ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
 }
 
-// The HDMI bridge is attached to the internal DP-1 link. The DRM card number
-// may change, e.g. if simpledrm registered before amdgpu.
+// The HDMI bridge uses DP-1, but DRM card numbering may vary.
 std::string findConnectorStatus() {
     std::unique_ptr<DIR, decltype(&closedir)> dir(opendir(kDrmPath), closedir);
     if (!dir) return {};
@@ -108,9 +107,7 @@ class Hdmi final {
         if (ioctl(adapter_->rx.get(), CEC_ADAP_G_LOG_ADDRS, &addresses)) {
             return cec::Result::FAILURE_UNKNOWN;
         }
-        // The bridge allocates the wire address itself. The kernel's CEC
-        // adapter discovers and claims it; do not spoof an address that it
-        // cannot receive on.
+        // Only accept logical addresses claimed by the CEC adapter.
         auto requested = static_cast<uint8_t>(addr);
         if (!(addresses.log_addr_mask & (1 << requested))) return cec::Result::FAILURE_BUSY;
         logicalAddress_ = requested;

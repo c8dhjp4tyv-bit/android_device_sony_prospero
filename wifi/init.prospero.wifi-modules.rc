@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# The MT7921 handshake fails when the driver probes during early boot.
+# Defer MT7921 initialization to avoid handshake failures during boot.
 on property:sys.boot_completed=1
     start vendor.prospero-wifi-modules
 

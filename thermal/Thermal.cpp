@@ -142,14 +142,15 @@ void Thermal::poll() {
 
         int value;
         bool now_throttled = readInt(throttled_path_, &value) && value;
-        float now_limit = readTempLimit();
+        const float now_limit = readTempLimit();
+        const bool limit_changed = !(now_limit == limit ||
+                                     (std::isnan(now_limit) && std::isnan(limit)));
         CoolingDevice fan = readFan();
         std::vector<std::shared_ptr<ndk::ICInterface>> dead;
 
         for (size_t i = 0; i < sensors_.size(); ++i) {
             const Sensor& sensor = sensors_[i];
             Temperature temperature = readTemperature(sensor, now_throttled);
-            bool limit_changed = !(now_limit == limit || (std::isnan(now_limit) && std::isnan(limit)));
             for (const auto& r : thermal) {
                 if (r.type && *r.type != sensor.type) continue;
                 ScopedAStatus status = ScopedAStatus::ok();

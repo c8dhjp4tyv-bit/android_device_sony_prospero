@@ -66,18 +66,17 @@ public:
 
     std::vector<std::shared_ptr<const C2Component::Traits>> listComponents() override {
         std::vector<std::shared_ptr<const C2Component::Traits>> components;
+
         for (const auto& decoder : android::kProsperoDecoders) {
-            auto traits = std::make_shared<C2Component::Traits>();
-            traits->name = decoder.name;
-            traits->domain = C2Component::DOMAIN_VIDEO;
-            traits->kind = C2Component::KIND_DECODER;
-            traits->rank = kHardwareRank;
-            traits->mediaType = decoder.mediaType;
-            traits->owner = kInstance;
-            components.push_back(traits);
+            components.push_back(makeTraits(decoder.name, decoder.mediaType,
+                                            C2Component::KIND_DECODER));
         }
-        components.push_back(encoderTraits(android::kProsperoAvcEncoderName, "video/avc"));
-        components.push_back(encoderTraits(android::kProsperoHevcEncoderName, "video/hevc"));
+
+        components.push_back(makeTraits(android::kProsperoAvcEncoderName,
+                                        "video/avc", C2Component::KIND_ENCODER));
+        components.push_back(makeTraits(android::kProsperoHevcEncoderName,
+                                        "video/hevc", C2Component::KIND_ENCODER));
+
         return components;
     }
 
@@ -85,8 +84,7 @@ public:
         return C2_OMITTED;
     }
 
-    // Use the platform store's allocator configuration, but do not expose any
-    // of its components through this vendor instance.
+    // Use the platform allocator without exposing its codec components.
     c2_status_t query_sm(const std::vector<C2Param*>& stack,
                         const std::vector<C2Param::Index>& indices,
                         std::vector<std::unique_ptr<C2Param>>* params) const override {
@@ -109,12 +107,12 @@ public:
     }
 
 private:
-    static std::shared_ptr<const C2Component::Traits> encoderTraits(const char* name,
-                                                                   const char* mediaType) {
+    static std::shared_ptr<const C2Component::Traits> makeTraits(
+            const char* name, const char* mediaType, C2Component::kind_t kind) {
         auto traits = std::make_shared<C2Component::Traits>();
         traits->name = name;
         traits->domain = C2Component::DOMAIN_VIDEO;
-        traits->kind = C2Component::KIND_ENCODER;
+        traits->kind = kind;
         traits->rank = kHardwareRank;
         traits->mediaType = mediaType;
         traits->owner = kInstance;
@@ -132,8 +130,7 @@ int main() {
     android::SetUpMinijail(kSeccomp, kExtendedSeccomp);
     ABinderProcess_setThreadPoolMaxThreadCount(kBinderThreads);
     ABinderProcess_startThreadPool();
-    // No FFmpeg or GPU setup in the store: Codec2 clients may wait for this
-    // registration during boot, including the media query from StorageManager.
+    // Defer FFmpeg and GPU initialization to avoid blocking boot.
     auto binderStore = ::ndk::SharedRefBase::make<c2aidl::utils::ComponentStore>(
             std::make_shared<ProsperoStore>());
     const std::string name = std::string(c2aidl::IComponentStore::descriptor) + "/" + kInstance;
