@@ -1,0 +1,18 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Bluetooth
+/dev/rfkill    0660    root    bluetooth
+
+# HDMI-CEC
+/dev/cec*      0660    system  system
+
+# DualSense
+/sys/bus/hid/devices/000*:054C:0CE6.* leds/*/brightness      0664 system system
+/sys/bus/hid/devices/000*:054C:0CE6.* leds/*/multi_intensity  0664 system system
+
+# DualSense Edge
+/sys/bus/hid/devices/000*:054C:0DF2.* leds/*/brightness      0664 system system
+/sys/bus/hid/devices/000*:054C:0DF2.* leds/*/multi_intensity  0664 system system

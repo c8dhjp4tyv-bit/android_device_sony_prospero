@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SPDX-FileCopyrightText: The LineageOS Project
+    SPDX-License-Identifier: Apache-2.0
+-->
+<module name="primary" halVersion="3.0">
+    <attachedDevices>
+        <item>Silence</item>
+    </attachedDevices>
+
+    <defaultOutputDevice>Silence</defaultOutputDevice>
+
+    <mixPorts>
+        <mixPort name="primary output" role="source" flags="AUDIO_OUTPUT_FLAG_PRIMARY">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
+
+        <!-- HDMI capabilities are populated from ALSA ELD. -->
+        <mixPort name="hdmi direct" role="source"
+                 flags="AUDIO_OUTPUT_FLAG_DIRECT|AUDIO_OUTPUT_FLAG_IEC958_NONAUDIO"/>
+    </mixPorts>
+
+    <devicePorts>
+        <!-- Provide a default output when HDMI is disconnected. -->
+        <devicePort tagName="Silence" type="AUDIO_DEVICE_OUT_BUS" role="sink"
+                    address="silence">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </devicePort>
+
+        <devicePort tagName="HDMI" type="AUDIO_DEVICE_OUT_HDMI" role="sink">
+            <profile format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </devicePort>
+    </devicePorts>
+
+    <routes>
+        <route type="mix" sink="Silence" sources="primary output"/>
+        <route type="mix" sink="HDMI" sources="primary output,hdmi direct"/>
+    </routes>
+</module>

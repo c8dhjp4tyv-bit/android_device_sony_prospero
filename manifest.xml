@@ -1,0 +1,12 @@
+<!--
+    SPDX-FileCopyrightText: The LineageOS Project
+    SPDX-License-Identifier: Apache-2.0
+-->
+<manifest version="1.0" type="device" target-level="202604">
+    <!-- The default audio HAL manifest omits the USB module. -->
+    <hal format="aidl">
+        <name>android.hardware.audio.core</name>
+        <version>4</version>
+        <fqname>IModule/usb</fqname>
+    </hal>
+</manifest>

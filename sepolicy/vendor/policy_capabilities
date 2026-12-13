@@ -1,0 +1,5 @@
+# Required from board API 202604 (VSR-3.5.2-004): label memfds by their
+# creator so the platform memfd_file rules apply.
+starting_at_board_api(202604, `
+  policycap memfd_class;
+')

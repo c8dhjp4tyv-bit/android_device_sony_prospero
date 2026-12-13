@@ -1,0 +1,350 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "prospero_avc.h"
+
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <libavcodec/avcodec.h>
+#include <libavutil/error.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/hwcontext_vulkan.h>
+#include <libavutil/mem.h>
+#include <libavutil/mastering_display_metadata.h>
+
+/* H.264 pictures are coded in macroblocks (1080 visible rows use 1088 coded rows). */
+#define PROSPERO_AVC_MAX_CODED_HEIGHT ((PROSPERO_AVC_MAX_HEIGHT + 15) & ~15)
+
+typedef struct DecodeFormat {
+    enum AVCodecID id;
+    VkVideoCodecOperationFlagBitsKHR operation;
+    const char *extension;
+    int max_width;
+    int max_height;
+    int max_coded_height;
+} DecodeFormat;
+
+static const DecodeFormat formats_by_codec[] = {
+    [PROSPERO_CODEC_AVC] = {
+        AV_CODEC_ID_H264, VK_VIDEO_CODEC_OPERATION_DECODE_H264_BIT_KHR, NULL,
+        PROSPERO_AVC_MAX_WIDTH, PROSPERO_AVC_MAX_HEIGHT, PROSPERO_AVC_MAX_CODED_HEIGHT,
+    },
+    [PROSPERO_CODEC_HEVC] = {
+        AV_CODEC_ID_HEVC, VK_VIDEO_CODEC_OPERATION_DECODE_H265_BIT_KHR,
+        VK_KHR_VIDEO_DECODE_H265_EXTENSION_NAME, PROSPERO_VIDEO_4K_MAX_WIDTH,
+        PROSPERO_VIDEO_4K_MAX_HEIGHT, PROSPERO_VIDEO_4K_MAX_HEIGHT,
+    },
+    [PROSPERO_CODEC_VP9] = {
+        AV_CODEC_ID_VP9, VK_VIDEO_CODEC_OPERATION_DECODE_VP9_BIT_KHR,
+        VK_KHR_VIDEO_DECODE_VP9_EXTENSION_NAME, PROSPERO_VIDEO_4K_MAX_WIDTH,
+        PROSPERO_VIDEO_4K_MAX_HEIGHT, PROSPERO_VIDEO_4K_MAX_HEIGHT,
+    },
+};
+
+struct ProsperoAvc {
+    const DecodeFormat *format;
+    AVCodecContext *codec;
+    AVFrame *vulkan;
+    AVFrame *download;
+};
+
+static int normalize_result(int result) {
+    if (result == AVERROR(EAGAIN)) return PROSPERO_AVC_AGAIN;
+    if (result == AVERROR_EOF) return PROSPERO_AVC_END;
+    return result;
+}
+
+static enum AVPixelFormat choose_vulkan(AVCodecContext *context, const enum AVPixelFormat *formats) {
+    const ProsperoAvc *decoder = context->opaque;
+    if (context->coded_width > decoder->format->max_width ||
+        context->coded_height > decoder->format->max_coded_height) {
+        return AV_PIX_FMT_NONE;
+    }
+    const int yuv420_8bit = context->sw_pix_fmt == AV_PIX_FMT_YUV420P ||
+                            context->sw_pix_fmt == AV_PIX_FMT_YUVJ420P;
+    switch (context->codec_id) {
+    case AV_CODEC_ID_H264:
+        if (!yuv420_8bit || context->level > 41) return AV_PIX_FMT_NONE;
+        break;
+    case AV_CODEC_ID_HEVC:
+        // HEVC encodes general_level_idc as level times 30.
+        if (context->level > 150 ||
+            !((context->profile == AV_PROFILE_HEVC_MAIN && yuv420_8bit) ||
+              (context->profile == AV_PROFILE_HEVC_MAIN_10 &&
+               (yuv420_8bit || context->sw_pix_fmt == AV_PIX_FMT_YUV420P10LE)))) {
+            return AV_PIX_FMT_NONE;
+        }
+        break;
+    case AV_CODEC_ID_VP9:
+        if (!yuv420_8bit || context->profile != AV_PROFILE_VP9_0) return AV_PIX_FMT_NONE;
+        break;
+    default:
+        return AV_PIX_FMT_NONE;
+    }
+    for (; *formats != AV_PIX_FMT_NONE; ++formats) {
+        if (*formats == AV_PIX_FMT_VULKAN) return *formats;
+    }
+    return AV_PIX_FMT_NONE;  /* Never substitute a software decoder. */
+}
+
+static int has_decode_extension(const AVVulkanDeviceContext *vk, const char *extension) {
+    if (!extension) return 1;
+    for (int i = 0; i < vk->nb_enabled_dev_extensions; ++i) {
+        if (!strcmp(vk->enabled_dev_extensions[i], extension)) return 1;
+    }
+    return 0;
+}
+
+static int open_device(AVBufferRef **device, const DecodeFormat *format) {
+    // Android selects the vendor ICD. Check the reported IDs instead of matching a driver label.
+    int ret = av_hwdevice_ctx_create(device, AV_HWDEVICE_TYPE_VULKAN, NULL, NULL, 0);
+    if (ret < 0) return ret;
+    const AVHWDeviceContext *hw = (const AVHWDeviceContext *)(*device)->data;
+    const AVVulkanDeviceContext *vk = hw->hwctx;
+    VkPhysicalDeviceDriverProperties driver = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+    };
+    VkPhysicalDeviceProperties2 props = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &driver,
+    };
+    vkGetPhysicalDeviceProperties2(vk->phys_dev, &props);
+    if (props.properties.vendorID == 0x1002 && props.properties.deviceID == 0x13db &&
+        driver.driverID == VK_DRIVER_ID_MESA_RADV && has_decode_extension(vk, format->extension)) {
+        for (int i = 0; i < vk->nb_qf; ++i) {
+            if ((vk->qf[i].flags & VK_QUEUE_VIDEO_DECODE_BIT_KHR) &&
+                (vk->qf[i].video_caps & format->operation)) {
+                return 0;
+            }
+        }
+    }
+    av_buffer_unref(device);
+    return AVERROR(ENODEV);
+}
+
+static int valid_dimensions(int width, int height, int max_width, int max_height) {
+    return width > 0 && height > 0 && width <= max_width &&
+           height <= max_height && !(width & 1) && !(height & 1);
+}
+
+int prospero_avc_open(ProsperoAvc **decoder, int width, int height,
+                      const uint8_t *extradata, size_t extradata_size) {
+    return prospero_video_open(decoder, PROSPERO_CODEC_AVC, width, height, extradata, extradata_size);
+}
+
+int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int width, int height,
+                        const uint8_t *extradata, size_t extradata_size) {
+    if (!decoder) return AVERROR(EINVAL);
+    *decoder = NULL;
+    if ((unsigned)codec >= sizeof(formats_by_codec) / sizeof(formats_by_codec[0])) return AVERROR(EINVAL);
+    const DecodeFormat *format = &formats_by_codec[codec];
+    if (((width || height) && !valid_dimensions(width, height, format->max_width, format->max_height)) ||
+        (extradata_size && !extradata) || extradata_size > PROSPERO_AVC_MAX_CSD) {
+        return AVERROR(EINVAL);
+    }
+    const AVCodec *implementation = avcodec_find_decoder(format->id);
+    if (!implementation) return AVERROR_DECODER_NOT_FOUND;
+    int has_vulkan = 0;
+    for (int i = 0; ; ++i) {
+        const AVCodecHWConfig *config = avcodec_get_hw_config(implementation, i);
+        if (!config) break;
+        if (config->device_type == AV_HWDEVICE_TYPE_VULKAN && config->pix_fmt == AV_PIX_FMT_VULKAN &&
+            (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) {
+            has_vulkan = 1;
+            break;
+        }
+    }
+    if (!has_vulkan) return AVERROR(ENOSYS);
+
+    ProsperoAvc *s = calloc(1, sizeof(*s));
+    if (!s) return AVERROR(ENOMEM);
+    s->format = format;
+    s->codec = avcodec_alloc_context3(implementation);
+    s->vulkan = av_frame_alloc();
+    s->download = av_frame_alloc();
+    int ret = AVERROR(ENOMEM);
+    if (!s->codec || !s->vulkan || !s->download) goto fail;
+
+    s->codec->width = width;
+    s->codec->height = height;
+    s->codec->max_pixels = (int64_t)format->max_width * format->max_coded_height;
+    s->codec->thread_count = 1;
+    s->codec->opaque = s;
+    // Apply the crop to the downloaded picture, not to the Vulkan frame descriptor.
+    s->codec->apply_cropping = 0;
+    s->codec->pkt_timebase = (AVRational){1, 1000000};
+    s->codec->flags |= AV_CODEC_FLAG_COPY_OPAQUE;
+    s->codec->get_format = choose_vulkan;
+    if (extradata_size) {
+        s->codec->extradata = av_mallocz(extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (!s->codec->extradata) goto fail;
+        memcpy(s->codec->extradata, extradata, extradata_size);
+        s->codec->extradata_size = (int)extradata_size;
+    }
+    ret = open_device(&s->codec->hw_device_ctx, format);
+    if (ret < 0) goto fail;
+    ret = avcodec_open2(s->codec, implementation, NULL);
+    if (ret < 0) goto fail;
+    *decoder = s;
+    return PROSPERO_AVC_OK;
+
+fail:
+    prospero_avc_close(s);
+    return ret;
+}
+
+void prospero_avc_close(ProsperoAvc *decoder) {
+    if (!decoder) return;
+    av_frame_free(&decoder->download);
+    av_frame_free(&decoder->vulkan);
+    avcodec_free_context(&decoder->codec);
+    free(decoder);
+}
+
+int prospero_avc_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
+                      int64_t pts_us, int64_t dts_us, uint64_t work_id) {
+    return prospero_video_send(decoder, data, size, pts_us, dts_us, work_id, NULL);
+}
+
+int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
+                        int64_t pts_us, int64_t dts_us, uint64_t work_id, ProsperoInput **input) {
+    if (input) *input = NULL;
+    if (!decoder || !data || !size) return AVERROR(EINVAL);
+    const size_t max_au = decoder->format->id == AV_CODEC_ID_H264
+        ? PROSPERO_AVC_MAX_AU : PROSPERO_VIDEO_4K_MAX_AU;
+    if (size > max_au) return AVERROR(EINVAL);
+    AVPacket *packet = av_packet_alloc();
+    if (!packet) return AVERROR(ENOMEM);
+    int ret = av_new_packet(packet, (int)size);
+    if (ret >= 0) {
+        packet->opaque_ref = av_buffer_alloc(sizeof(work_id));
+        if (!packet->opaque_ref) {
+            ret = AVERROR(ENOMEM);
+        } else {
+            memcpy(packet->opaque_ref->data, &work_id, sizeof(work_id));
+            memcpy(packet->data, data, size);
+            packet->pts = pts_us;
+            packet->dts = dts_us;
+            if (input && !(*input = av_buffer_ref(packet->opaque_ref))) {
+                ret = AVERROR(ENOMEM);
+            } else {
+                ret = avcodec_send_packet(decoder->codec, packet);
+            }
+        }
+    }
+    if (ret < 0 && input) av_buffer_unref(input);
+    av_packet_free(&packet);
+    return normalize_result(ret);
+}
+
+int prospero_video_input_done(const ProsperoInput *input) {
+    return input && av_buffer_get_ref_count(input) == 1;
+}
+
+void prospero_video_input_free(ProsperoInput *input) {
+    av_buffer_unref(&input);
+}
+
+int prospero_avc_drain(ProsperoAvc *decoder) {
+    return decoder ? normalize_result(avcodec_send_packet(decoder->codec, NULL)) : AVERROR(EINVAL);
+}
+
+static void read_hdr_static(const AVFrame *hw, ProsperoHdrStaticInfo *hdr) {
+    const AVFrameSideData *side = av_frame_get_side_data(hw, AV_FRAME_DATA_MASTERING_DISPLAY_METADATA);
+    if (side && side->size >= sizeof(AVMasteringDisplayMetadata)) {
+        const AVMasteringDisplayMetadata *mastering = (const AVMasteringDisplayMetadata *)side->data;
+        if (mastering->has_primaries) {
+            for (int c = 0; c < 2; ++c) {
+                for (int i = 0; i < 3; ++i)
+                    hdr->chromaticity[i][c] = av_q2d(mastering->display_primaries[i][c]);
+                hdr->chromaticity[3][c] = av_q2d(mastering->white_point[c]);
+            }
+        }
+        if (mastering->has_luminance) {
+            hdr->max_luminance = av_q2d(mastering->max_luminance);
+            hdr->min_luminance = av_q2d(mastering->min_luminance);
+        }
+    }
+    side = av_frame_get_side_data(hw, AV_FRAME_DATA_CONTENT_LIGHT_LEVEL);
+    if (side && side->size >= sizeof(AVContentLightMetadata)) {
+        const AVContentLightMetadata *light = (const AVContentLightMetadata *)side->data;
+        hdr->max_cll = light->MaxCLL;
+        hdr->max_fall = light->MaxFALL;
+    }
+}
+
+int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
+    if (!decoder || !frame) return AVERROR(EINVAL);
+    *frame = (ProsperoAvcFrame){0};
+    av_frame_unref(decoder->download);
+    AVFrame *hw = decoder->vulkan;
+    int ret = avcodec_receive_frame(decoder->codec, hw);
+    if (ret != 0) return normalize_result(ret);
+    if (hw->format != AV_PIX_FMT_VULKAN || !hw->hw_frames_ctx ||
+        !valid_dimensions(hw->width, hw->height, decoder->format->max_width,
+                          decoder->format->max_coded_height) ||
+        (hw->flags & AV_FRAME_FLAG_INTERLACED) ||
+        ((hw->crop_left | hw->crop_right | hw->crop_top | hw->crop_bottom) & 1)) {
+        av_frame_unref(hw);
+        return AVERROR(ENOTSUP);
+    }
+    if (!hw->opaque_ref || hw->opaque_ref->size != sizeof(uint64_t)) {
+        av_frame_unref(hw);
+        return AVERROR_INVALIDDATA;
+    }
+    uint64_t work_id;
+    memcpy(&work_id, hw->opaque_ref->data, sizeof(work_id));
+    int64_t pts = hw->best_effort_timestamp;
+    AVFrame *download = decoder->download;
+    const AVHWFramesContext *frames = (const AVHWFramesContext *)hw->hw_frames_ctx->data;
+    download->format = frames->sw_format;
+    const int p010 = download->format == AV_PIX_FMT_P010LE;
+    if (download->format != AV_PIX_FMT_NV12 &&
+        !(p010 && decoder->format->id == AV_CODEC_ID_HEVC)) {
+        ret = AVERROR(ENOTSUP);
+        goto done;
+    }
+    const int bytes_per_sample = p010 ? 2 : 1;
+    ret = av_hwframe_transfer_data(download, hw, 0);
+    if (ret < 0) goto done;
+    if (!download->data[0] || !download->data[1] ||
+        download->linesize[0] < download->width * bytes_per_sample ||
+        download->linesize[1] < download->width * bytes_per_sample) {
+        ret = AVERROR(EIO);
+        goto done;
+    }
+    download->crop_left = hw->crop_left;
+    download->crop_top = hw->crop_top;
+    download->crop_right = hw->crop_right;
+    download->crop_bottom = hw->crop_bottom;
+    ret = av_frame_apply_cropping(download, AV_FRAME_CROP_UNALIGNED);
+    if (ret < 0) goto done;
+    if (!valid_dimensions(download->width, download->height, decoder->format->max_width,
+                          decoder->format->max_height)) {
+        ret = AVERROR(ENOTSUP);
+        goto done;
+    }
+    *frame = (ProsperoAvcFrame){
+        .width = download->width, .height = download->height,
+        .pixel_format = p010 ? PROSPERO_VIDEO_P010 : PROSPERO_VIDEO_NV12,
+        .stride_y = download->linesize[0], .stride_uv = download->linesize[1],
+        .y = download->data[0], .uv = download->data[1],
+        .color_primaries = hw->color_primaries, .color_transfer = hw->color_trc,
+        .color_matrix = hw->colorspace, .color_range = hw->color_range,
+        .pts_us = pts, .work_id = work_id,
+    };
+    if (p010 && hw->color_trc == AVCOL_TRC_SMPTE2084)
+        read_hdr_static(hw, &frame->hdr_static);
+    ret = PROSPERO_AVC_OK;
+
+done:
+    av_frame_unref(hw);
+    return ret;
+}
+
+void prospero_avc_flush(ProsperoAvc *decoder) {
+    if (!decoder) return;
+    av_frame_unref(decoder->download);
+    av_frame_unref(decoder->vulkan);
+    avcodec_flush_buffers(decoder->codec);
+}

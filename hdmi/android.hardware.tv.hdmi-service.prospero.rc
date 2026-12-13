@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+
+service vendor.prospero-hdmi /vendor/bin/hw/android.hardware.tv.hdmi-service.prospero
+    class hal
+    user system
+    group system
+    interface aidl android.hardware.tv.hdmi.cec.IHdmiCec/default
+    interface aidl android.hardware.tv.hdmi.connection.IHdmiConnection/default

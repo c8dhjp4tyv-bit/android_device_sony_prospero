@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
+runtime_resource_overlay {
+    name: "Ps5DisplayOverlay",
+    certificate: "platform",
+    product_specific: true,
+    resource_dirs: ["res"],
+    sdk_version: "current",
+}

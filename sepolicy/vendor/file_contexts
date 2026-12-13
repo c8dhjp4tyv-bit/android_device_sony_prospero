@@ -1,0 +1,32 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+/vendor/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm    u:object_r:hal_graphics_allocator_default_exec:s0
+/(vendor|system/vendor)/lib64/hw/vulkan\.radv\.so u:object_r:same_process_hal_file:s0
+/dev/dri(/.*)?                                                  u:object_r:gpu_device:s0
+/(vendor|system/vendor)/lib64/hw/mapper\.minigbm\.so            u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/libminigbm_gralloc\.so            u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/libdrm\.so                        u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/libdrm_amdgpu\.so                 u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/libzstd\.so                       u:object_r:same_process_hal_file:s0
+# libui and its dependencies, for the IMapper5 gralloc of vulkan.radv.
+/(vendor|system/vendor)/lib64/libui\.so                         u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/libaconfig_storage_read_api_cc\.so u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib64/android\.hardware\.graphics\.allocator@[2-4]\.0\.so u:object_r:same_process_hal_file:s0
+/dev/rfkill                                                     u:object_r:rfkill_device:s0
+/dev/block/by-name/metadata                                     u:object_r:metadata_block_device:s0
+/dev/block/by-name/misc                                         u:object_r:misc_block_device:s0
+/dev/block/by-name/boot_[ab]                                    u:object_r:boot_block_device:s0
+/dev/block/by-name/super                                        u:object_r:super_block_device:s0
+/dev/block/by-name/userdata                                     u:object_r:userdata_block_device:s0
+# Reuse the platform Codec2 and GPU SP-HAL permissions in the mediacodec domain.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.media\.c2-service\.prospero u:object_r:mediacodec_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.prospero u:object_r:hal_power_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.prospero u:object_r:hal_thermal_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.tv\.hdmi-service\.prospero u:object_r:hal_tv_hdmi_cec_default_exec:s0
+/dev/cec[0-9]+                                                  u:object_r:prospero_cec_device:s0
+/(vendor|system/vendor)/firmware(/.*)?                         u:object_r:vendor_firmware_file:s0
+/sys/devices/.*/power_supply/ps-controller-battery-[0-9a-f:]+/wakeup[0-9]+(/.*)? u:object_r:sysfs_wakeup:s0
+/sys/devices/.*/000[35]:054C:(0CE6|0DF2)\.[0-9A-F]+/leds(/.*)?    u:object_r:sysfs_prospero_controller_leds:s0

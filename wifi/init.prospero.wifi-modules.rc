@@ -1,0 +1,15 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# The MT7921 handshake fails when the driver probes during early boot.
+on property:sys.boot_completed=1
+    start vendor.prospero-wifi-modules
+
+service vendor.prospero-wifi-modules /vendor/bin/modprobe -d /vendor/lib/modules mt7921e disable_aspm=1
+    seclabel u:r:vendor_modprobe:s0
+    user root
+    group root
+    disabled
+    oneshot
