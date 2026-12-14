@@ -6,21 +6,14 @@
 LOCAL_PATH := device/sony/prospero
 
 # Audio
-PS5_AUDIO_COMMON := frameworks/av/services/audiopolicy/config
-
-PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
-    $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml \
-    $(PS5_AUDIO_COMMON)/audio_policy_volumes.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_volumes.xml \
-    $(PS5_AUDIO_COMMON)/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml \
-    $(PS5_AUDIO_COMMON)/default_volume_tables.xml:$(TARGET_COPY_OUT_VENDOR)/etc/default_volume_tables.xml \
-    $(PS5_AUDIO_COMMON)/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
-    $(PS5_AUDIO_COMMON)/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml
+# Lineage's mainline audio HAL routes HDMI by its ALSA jack controls and
+# keeps a null speaker as the default output on an HDMI-only console.
+PRODUCT_SOONG_NAMESPACES += hardware/mainline/common
+$(call soong_config_set_bool,mainline_audio,internal_effects,true)
 
 PRODUCT_PACKAGES += \
-    com.android.hardware.audio
-
-$(call inherit-product, hardware/interfaces/audio/aidl/default/audio_effects.mk)
+    alsa-ucm-conf-all \
+    com.android.hardware.audio.mainline
 
 # USB
 PRODUCT_PACKAGES += \
