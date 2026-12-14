@@ -9,11 +9,25 @@ LOCAL_PATH := device/sony/prospero
 # Lineage's mainline audio HAL routes HDMI by its ALSA jack controls and
 # keeps a null speaker as the default output on an HDMI-only console.
 PRODUCT_SOONG_NAMESPACES += hardware/mainline/common
-$(call soong_config_set_bool,mainline_audio,internal_effects,true)
 
 PRODUCT_PACKAGES += \
     alsa-ucm-conf-all \
     com.android.hardware.audio.mainline
+
+# The AOSP AIDL effects are not visible to other APEXes, so the effects
+# come from the legacy effect libraries behind the AIDL wrapper.
+PRODUCT_PACKAGES += \
+    android.hardware.audio.effect.service-aidl.legacy \
+    aosp_audio_effects.xml \
+    libbundlewrapper \
+    libdownmix \
+    libdynproc \
+    libhapticgenerator \
+    libldnhncr \
+    libreverbwrapper \
+    libvisualizer
+
+$(call soong_config_set_bool,frameworks_av,use_aosp_audio_effects_config,true)
 
 # USB
 PRODUCT_PACKAGES += \
