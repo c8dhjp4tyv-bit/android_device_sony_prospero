@@ -19,6 +19,14 @@ TARGET_2ND_CPU_VARIANT := generic
 # VINTF
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
+# Graphics
+# Lineage's Mesa builds RADV through the mainline_common Mesa component;
+# GLES stays on ANGLE.
+BOARD_MESA3D_VULKAN_DRIVERS := amd
+# Vulkan only: minigbm allocates buffers, so Mesa's GBM is not needed.
+BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
+include device/mainline/common/optional/mesa/board.mk
+
 # Kernel
 # idle=halt comes from commmmunity ps5 linux ubuntu image
 BOARD_KERNEL_CMDLINE := \

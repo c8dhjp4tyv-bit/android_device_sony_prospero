@@ -115,8 +115,12 @@ PRODUCT_PACKAGES += \
     libGLESv1_CM_angle \
     libGLESv2_angle \
     mapper.minigbm \
-    vulkan.pastel \
-    vulkan.radv
+    vulkan.pastel
+
+# RADV from Lineage's Mesa (vulkan.radeon); EGL stays on ANGLE.
+TARGET_GRAPHICS_EGL := angle
+TARGET_GRAPHICS_VULKAN := mesa
+include device/mainline/common/optional/mesa/product.mk
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
@@ -126,7 +130,7 @@ PRODUCT_COPY_FILES += \
 PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=angle \
     ro.hardware.hwcomposer=drm \
-    ro.hardware.vulkan=radv \
+    ro.hardware.vulkan=radeon \
     ro.opengles.version=196610
 
 # Init
