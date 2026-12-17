@@ -22,6 +22,7 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 # Graphics
 # Lineage's Mesa builds RADV through the mainline_common Mesa component;
 # GLES stays on ANGLE.
+MAINLINE_COMMON_PATH ?= device/mainline/common
 BOARD_MESA3D_VULKAN_DRIVERS := amd
 # Vulkan only: minigbm allocates buffers, so Mesa's GBM is not needed.
 BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
@@ -32,7 +33,11 @@ BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
 BOARD_MESA3D_MESON_ARGS += \
     -Dandroid-strict=false \
     -Dvideo-codecs=h264dec,h264enc,h265dec,h265enc,vp9dec
-include device/mainline/common/optional/mesa/board.mk
+include $(MAINLINE_COMMON_PATH)/optional/mesa/board.mk
+include $(MAINLINE_COMMON_PATH)/optional/minigbm-upstream/board.mk
+# P010 and RGB10 dumb buffers for HEVC Main 10 and HDR10 output.
+$(call soong_config_set_string_list,minigbm_upstream,cflags,\
+    $(call soong_config_get,minigbm_upstream,cflags) -DDUMB_DRIVER_10BIT_FORMATS)
 
 # Kernel
 # idle=halt comes from commmmunity ps5 linux ubuntu image

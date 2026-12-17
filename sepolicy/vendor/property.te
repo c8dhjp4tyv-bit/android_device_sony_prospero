@@ -15,9 +15,13 @@ set_prop(hal_power_default, vendor_indicator_prop)
 vendor_internal_prop(vendor_hwc_boot_mode_prop)
 set_prop(hal_graphics_composer_default, vendor_hwc_boot_mode_prop)
 
-# Mesa and minigbm look up their debug options in every graphics client.
+# Mesa looks up its debug options in every graphics client.
 vendor_restricted_prop(vendor_graphics_debug_prop)
 get_prop(domain, vendor_graphics_debug_prop)
+
+# minigbm-upstream options; the readers come from mainline's minigbm policy.
+vendor_public_prop(vendor_minigbm_prop)
+set_prop(vendor_init, vendor_minigbm_prop)
 
 # Mainline audio HAL tuning (vendor.audio.mainline.*).
 vendor_internal_prop(vendor_audio_prop)

@@ -6,4 +6,3 @@
 # The software Gatekeeper HAL provides its own ISharedSecret instance.
 android.hardware.security.sharedsecret.ISharedSecret/gatekeeper u:object_r:hal_gatekeeper_service:s0
 
-mapper/minigbm u:object_r:hal_graphics_mapper_service:s0

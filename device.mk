@@ -109,18 +109,20 @@ PRODUCT_PACKAGES += \
 
 # Graphics
 PRODUCT_PACKAGES += \
-    android.hardware.graphics.allocator-service.minigbm \
     com.android.hardware.graphics.composer.drm_hwcomposer \
     libEGL_angle \
     libGLESv1_CM_angle \
     libGLESv2_angle \
-    mapper.minigbm \
     vulkan.pastel
 
 # RADV from Lineage's Mesa (vulkan.radeon); EGL stays on ANGLE.
+# minigbm-upstream allocates linear dumb buffers.
 TARGET_GRAPHICS_EGL := angle
 TARGET_GRAPHICS_VULKAN := mesa
+TARGET_GRAPHICS_ALLOCATOR_HAL := minigbm-upstream
+TARGET_MINIGBM_PLATFORM := generic
 include device/mainline/common/optional/mesa/product.mk
+include device/mainline/common/optional/minigbm-upstream/product.mk
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
@@ -131,6 +133,7 @@ PRODUCT_VENDOR_PROPERTIES += \
     ro.hardware.egl=angle \
     ro.hardware.hwcomposer=drm \
     ro.hardware.vulkan=radeon \
+    vendor.minigbm.generic_backend=dumb_generic \
     ro.opengles.version=196610
 
 # Init
