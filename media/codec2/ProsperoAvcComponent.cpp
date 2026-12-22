@@ -434,8 +434,7 @@ protected:
             ProsperoInput* input = nullptr;
             auto send = [&]() {
                 ATRACE_NAME("ProsperoVideo/submit");
-                return backend().send(decoder_.get(), bytes, size,
-                                      work->input.ordinal.timestamp.peekll(), INT64_MIN, id,
+                return backend().send(decoder_.get(), bytes, size, id,
                                       info_.codec != ProsperoDecoder::Vp9 ? &input : nullptr);
             };
             bool backendEos = false;

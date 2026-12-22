@@ -191,7 +191,6 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
     s->codec->opaque = s;
     // Apply the crop to the downloaded picture, not to the Vulkan frame descriptor.
     s->codec->apply_cropping = 0;
-    s->codec->pkt_timebase = (AVRational){1, 1000000};
     s->codec->flags |= AV_CODEC_FLAG_COPY_OPAQUE;
     s->codec->get_format = choose_vulkan;
     if (extradata_size) {
@@ -220,13 +219,8 @@ void prospero_avc_close(ProsperoAvc *decoder) {
     free(decoder);
 }
 
-int prospero_avc_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                      int64_t pts_us, int64_t dts_us, uint64_t work_id) {
-    return prospero_video_send(decoder, data, size, pts_us, dts_us, work_id, NULL);
-}
-
 int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                        int64_t pts_us, int64_t dts_us, uint64_t work_id, ProsperoInput **input) {
+                        uint64_t work_id, ProsperoInput **input) {
     if (input) *input = NULL;
     if (!decoder || !data || !size) return AVERROR(EINVAL);
     const size_t max_au = decoder->format->id == AV_CODEC_ID_H264
@@ -236,21 +230,16 @@ int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
     if (!packet) return AVERROR(ENOMEM);
     int ret = av_new_packet(packet, (int)size);
     if (ret >= 0) {
-        packet->opaque_ref = av_buffer_alloc(sizeof(work_id));
-        if (!packet->opaque_ref) {
+        memcpy(packet->data, data, size);
+        // FFmpeg only passes the timestamp on, also for VP9 show-existing frames.
+        packet->pts = (int64_t)work_id;
+        if (input && (!(packet->opaque_ref = av_buffer_alloc(1)) ||
+                      !(*input = av_buffer_ref(packet->opaque_ref)))) {
             ret = AVERROR(ENOMEM);
         } else {
-            memcpy(packet->opaque_ref->data, &work_id, sizeof(work_id));
-            memcpy(packet->data, data, size);
-            packet->pts = pts_us;
-            packet->dts = dts_us;
-            if (input && !(*input = av_buffer_ref(packet->opaque_ref))) {
-                ret = AVERROR(ENOMEM);
-            } else {
-                ret = avcodec_send_packet(decoder->codec, packet);
-                if (ret != AVERROR(EAGAIN)) decoder->inputs_since_frame++;
-                if (skip_corrupt(decoder, ret)) ret = 0;
-            }
+            ret = avcodec_send_packet(decoder->codec, packet);
+            if (ret != AVERROR(EAGAIN)) decoder->inputs_since_frame++;
+            if (skip_corrupt(decoder, ret)) ret = 0;
         }
     }
     if (ret < 0 && input) av_buffer_unref(input);
@@ -314,13 +303,7 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
         av_frame_unref(hw);
         return AVERROR(ENOTSUP);
     }
-    if (!hw->opaque_ref || hw->opaque_ref->size != sizeof(uint64_t)) {
-        av_frame_unref(hw);
-        return AVERROR_INVALIDDATA;
-    }
-    uint64_t work_id;
-    memcpy(&work_id, hw->opaque_ref->data, sizeof(work_id));
-    int64_t pts = hw->best_effort_timestamp;
+    const uint64_t work_id = (uint64_t)hw->pts;
     AVFrame *download = decoder->download;
     const AVHWFramesContext *frames = (const AVHWFramesContext *)hw->hw_frames_ctx->data;
     download->format = frames->sw_format;
@@ -357,7 +340,7 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
         .y = download->data[0], .uv = download->data[1],
         .color_primaries = hw->color_primaries, .color_transfer = hw->color_trc,
         .color_matrix = hw->colorspace, .color_range = hw->color_range,
-        .pts_us = pts, .work_id = work_id,
+        .work_id = work_id,
     };
     if (p010 && hw->color_trc == AVCOL_TRC_SMPTE2084)
         read_hdr_static(hw, &frame->hdr_static);

@@ -61,8 +61,6 @@ typedef struct ProsperoAvcFrame {
     int color_matrix;
     int color_range;
     ProsperoHdrStaticInfo hdr_static;
-    /* Microseconds, or INT64_MIN if unavailable. */
-    int64_t pts_us;
     /* Caller-supplied packet identity, preserved across frame reordering. */
     uint64_t work_id;
 } ProsperoAvcFrame;
@@ -81,12 +79,10 @@ void prospero_avc_close(ProsperoAvc *decoder);
 /* Submits one complete access unit, copying its bytes. If it returns AGAIN,
  * receive available frames before resubmitting the same packet. Corrupt data
  * is skipped: it is not an error unless nothing decodes for a long time. */
-int prospero_avc_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                      int64_t pts_us, int64_t dts_us, uint64_t work_id);
 /* When requested, a successful submission returns a caller-owned packet token.
  * Once only the caller retains it, no picture can still be emitted for it. */
 int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                        int64_t pts_us, int64_t dts_us, uint64_t work_id, ProsperoInput **input);
+                        uint64_t work_id, ProsperoInput **input);
 int prospero_video_input_done(const ProsperoInput *input);
 void prospero_video_input_free(ProsperoInput *input);
 /* After a successful drain, receive until END. */
