@@ -46,7 +46,10 @@ constexpr uint32_t maxInputSize(ProsperoDecoder codec) {
 }
 
 constexpr uint32_t kOutputDelay = 16;
-constexpr size_t kMaxPending = kOutputDelay + 1;
+// Besides the 16 pictures of the DPB, FFmpeg can hold the current one and the
+// last packet, before the next input. CCodec stops queueing at kOutputDelay + 4,
+// so a stream that needs more has to fail here instead of stalling.
+constexpr size_t kMaxPending = kOutputDelay + 3;
 constexpr unsigned kMaxSessions = 2;  // Matches the vendor media codec XML.
 std::atomic<unsigned> gActiveSessions{0};
 
@@ -433,7 +436,7 @@ protected:
                 ATRACE_NAME("ProsperoVideo/submit");
                 return backend().send(decoder_.get(), bytes, size,
                                       work->input.ordinal.timestamp.peekll(), INT64_MIN, id,
-                                      info_.codec == ProsperoDecoder::Hevc ? &input : nullptr);
+                                      info_.codec != ProsperoDecoder::Vp9 ? &input : nullptr);
             };
             bool backendEos = false;
             int rc = send();
@@ -546,9 +549,10 @@ private:
         if (current) completeError(*current, status);
     }
 
-    void completeHiddenHevc(const std::unique_ptr<C2Work>* current, bool eof) {
-        // A decoded reference need not be displayed (e.g. HEVC random-access
-        // leading pictures). Do not age out reordered pictures by guessing.
+    void completeHidden(const std::unique_ptr<C2Work>* current, bool eof) {
+        // A decoded picture need not be displayed, e.g. HEVC random access and
+        // H.264 open GOP leading pictures after a seek, or the second field of
+        // a frame. Do not age out reordered pictures by guessing.
         for (auto it = trackedInputs_.begin(); it != trackedInputs_.end();) {
             if (!eof && !backend().inputDone(it->second.get())) {
                 ++it;
@@ -722,11 +726,11 @@ private:
                         }
                     }
                 }
-                completeHiddenHevc(current, /*eof=*/false);
+                completeHidden(current, /*eof=*/false);
                 return C2_OK;
             }
             if (rc == PROSPERO_AVC_END) {
-                completeHiddenHevc(current, /*eof=*/true);
+                completeHidden(current, /*eof=*/true);
                 *backendEos = true;
                 return C2_OK;
             }
