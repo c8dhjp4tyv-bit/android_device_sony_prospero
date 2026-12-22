@@ -46,7 +46,23 @@ struct ProsperoAvc {
     AVCodecContext *codec;
     AVFrame *vulkan;
     AVFrame *download;
+    int unsupported;
+    int decoded;
+    int inputs_since_frame;
 };
+
+/* Give up if nothing decodes for this many inputs. Nothing may decode until the
+ * next keyframe, so allow for two intervals of 5 seconds at 60 fps. */
+#define PROSPERO_VIDEO_MAX_LOST_INPUTS 600
+
+/* These errors mean that FFmpeg has consumed the packet but could not decode it,
+ * so it can go on with the next one. Streams that get_format() rejects end up
+ * with them too, but after decoding began that may be just a corrupt header. */
+static int skip_corrupt(const ProsperoAvc *decoder, int result) {
+    if (result != AVERROR_INVALIDDATA && result != AVERROR_PATCHWELCOME && result != AVERROR(EINVAL)) return 0;
+    if (decoder->unsupported && !decoder->decoded) return 0;
+    return decoder->inputs_since_frame < PROSPERO_VIDEO_MAX_LOST_INPUTS;
+}
 
 static int normalize_result(int result) {
     if (result == AVERROR(EAGAIN)) return PROSPERO_AVC_AGAIN;
@@ -55,7 +71,8 @@ static int normalize_result(int result) {
 }
 
 static enum AVPixelFormat choose_vulkan(AVCodecContext *context, const enum AVPixelFormat *formats) {
-    const ProsperoAvc *decoder = context->opaque;
+    ProsperoAvc *decoder = context->opaque;
+    decoder->unsupported = 1;
     if (context->coded_width > decoder->format->max_width ||
         context->coded_height > decoder->format->max_coded_height) {
         return AV_PIX_FMT_NONE;
@@ -82,7 +99,10 @@ static enum AVPixelFormat choose_vulkan(AVCodecContext *context, const enum AVPi
         return AV_PIX_FMT_NONE;
     }
     for (; *formats != AV_PIX_FMT_NONE; ++formats) {
-        if (*formats == AV_PIX_FMT_VULKAN) return *formats;
+        if (*formats == AV_PIX_FMT_VULKAN) {
+            decoder->unsupported = 0;
+            return *formats;
+        }
     }
     return AV_PIX_FMT_NONE;  /* Never substitute a software decoder. */
 }
@@ -167,7 +187,6 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
 
     s->codec->width = width;
     s->codec->height = height;
-    s->codec->max_pixels = (int64_t)format->max_width * format->max_coded_height;
     s->codec->thread_count = 1;
     s->codec->opaque = s;
     // Apply the crop to the downloaded picture, not to the Vulkan frame descriptor.
@@ -229,6 +248,8 @@ int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
                 ret = AVERROR(ENOMEM);
             } else {
                 ret = avcodec_send_packet(decoder->codec, packet);
+                if (ret != AVERROR(EAGAIN)) decoder->inputs_since_frame++;
+                if (skip_corrupt(decoder, ret)) ret = 0;
             }
         }
     }
@@ -278,8 +299,13 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     *frame = (ProsperoAvcFrame){0};
     av_frame_unref(decoder->download);
     AVFrame *hw = decoder->vulkan;
-    int ret = avcodec_receive_frame(decoder->codec, hw);
+    int ret;
+    do {
+        ret = avcodec_receive_frame(decoder->codec, hw);
+    } while (skip_corrupt(decoder, ret));
     if (ret != 0) return normalize_result(ret);
+    decoder->decoded = 1;
+    decoder->inputs_since_frame = 0;
     if (hw->format != AV_PIX_FMT_VULKAN || !hw->hw_frames_ctx ||
         !valid_dimensions(hw->width, hw->height, decoder->format->max_width,
                           decoder->format->max_coded_height) ||
@@ -347,4 +373,5 @@ void prospero_avc_flush(ProsperoAvc *decoder) {
     av_frame_unref(decoder->download);
     av_frame_unref(decoder->vulkan);
     avcodec_flush_buffers(decoder->codec);
+    decoder->inputs_since_frame = 0;
 }

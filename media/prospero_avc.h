@@ -79,7 +79,8 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
 void prospero_avc_close(ProsperoAvc *decoder);
 
 /* Submits one complete access unit, copying its bytes. If it returns AGAIN,
- * receive available frames before resubmitting the same packet. */
+ * receive available frames before resubmitting the same packet. Corrupt data
+ * is skipped: it is not an error unless nothing decodes for a long time. */
 int prospero_avc_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
                       int64_t pts_us, int64_t dts_us, uint64_t work_id);
 /* When requested, a successful submission returns a caller-owned packet token.
