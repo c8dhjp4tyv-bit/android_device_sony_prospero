@@ -12,7 +12,15 @@
         "target_path": "external/libdrm-upstream"
     },
     {
+        "repository": "android_external_open-vcn",
+        "target_path": "external/open-vcn"
+    },
+    {
         "repository": "android_kernel_sony_prospero",
         "target_path": "kernel/sony/prospero"
+    },
+    {
+        "repository": "android_prebuilts_gcc_linux-x86_xtensa_xtensa-linux-gnu-16.2",
+        "target_path": "prebuilts/gcc/linux-x86/xtensa/xtensa-linux-gnu-16.2"
     }
 ]

@@ -14,3 +14,21 @@ prebuilt_etc {
     src: ":prospero_fstab_usb_gen",
     filename: "fstab.ps5",
 }
+
+// amdgpu is built in and loads the video firmware before /vendor is mounted.
+prebuilt_lib {
+    name: "prospero_vcn_firmware_ramdisk",
+    recovery: true,
+    install_in_root: true,
+    relative_install_path: "firmware/amdgpu",
+    src: ":open_vcn_firmware",
+    filename: "ps5_vcn.bin",
+}
+
+prebuilt_firmware {
+    name: "prospero_vcn_firmware",
+    vendor: true,
+    relative_install_path: "amdgpu",
+    src: ":open_vcn_firmware",
+    filename: "ps5_vcn.bin",
+}

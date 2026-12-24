@@ -192,7 +192,9 @@ PRODUCT_COMPRESSED_APEX := false
 # Firmware
 PRODUCT_PACKAGES += \
     linux_firmware_mt7921 \
-    linux_firmware_mt7921-bt
+    linux_firmware_mt7921-bt \
+    prospero_vcn_firmware \
+    prospero_vcn_firmware_ramdisk
 
 PRODUCT_COPY_FILES += \
     external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
