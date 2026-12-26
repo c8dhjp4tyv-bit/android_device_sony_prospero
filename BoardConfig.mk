@@ -39,7 +39,7 @@ $(call soong_config_set_string_list,minigbm_upstream,cflags,\
     $(call soong_config_get,minigbm_upstream,cflags) -DDUMB_DRIVER_10BIT_FORMATS)
 
 # Kernel
-# idle=halt comes from commmmunity ps5 linux ubuntu image
+# idle=halt is what the community's PS5 Linux images use.
 BOARD_KERNEL_CMDLINE := \
     console=tty0 \
     idle=halt \

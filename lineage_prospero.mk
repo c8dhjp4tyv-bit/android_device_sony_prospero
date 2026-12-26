@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# Not set in time to check, so set before everything else
+# The inherited makefiles check this
 PRODUCT_IS_ATV := true
 
 PRODUCT_CHARACTERISTICS := tv
@@ -13,7 +13,7 @@ PRODUCT_SUPPORTS_TUNER := false
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/languages_default.mk)
 
-# atv base cant be because of the vendor part write it manually instead
+# Not atv_base.mk: its vendor part adds legacy HALs that the PS5 does not use.
 $(call inherit-product, device/google/atv/products/atv_system.mk)
 $(call inherit-product, device/google/atv/products/atv_system_ext.mk)
 $(call inherit-product, device/google/atv/products/atv_product.mk)

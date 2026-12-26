@@ -111,8 +111,7 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     libEGL_angle \
     libGLESv1_CM_angle \
-    libGLESv2_angle \
-    vulkan.pastel
+    libGLESv2_angle
 
 # RADV from Lineage's Mesa (vulkan.radeon); EGL stays on ANGLE.
 # minigbm-upstream allocates linear dumb buffers.
