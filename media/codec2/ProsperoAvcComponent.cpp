@@ -152,7 +152,7 @@ public:
                               C2Config::LEVEL_AVC_1_2, C2Config::LEVEL_AVC_1_3, C2Config::LEVEL_AVC_2,
                               C2Config::LEVEL_AVC_2_1, C2Config::LEVEL_AVC_2_2, C2Config::LEVEL_AVC_3,
                               C2Config::LEVEL_AVC_3_1, C2Config::LEVEL_AVC_3_2, C2Config::LEVEL_AVC_4,
-                              C2Config::LEVEL_AVC_4_1});
+                              C2Config::LEVEL_AVC_4_1, C2Config::LEVEL_AVC_4_2});
             break;
         case ProsperoDecoder::Hevc:
             addHdrStaticInfo();
