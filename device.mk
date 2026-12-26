@@ -153,6 +153,12 @@ PRODUCT_COPY_FILES += \
 # vold ignores the USB boot disk because it holds /data and /metadata.
 PRODUCT_PACKAGES += prospero_fstab_usb
 
+# Recovery
+# The USB ports only work in host mode, so ADB needs the network.
+TARGET_ENABLE_RECOVERY_ETHERNET_DHCP := true
+PRODUCT_SOONG_NAMESPACES += device/mainline/common
+include device/mainline/common/optional/recovery-ethernet-dhcp/product.mk
+
 # Power
 PRODUCT_PACKAGES += \
     android.hardware.power-service.prospero

@@ -1,0 +1,22 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# DHCP client of the recovery, from mainline_common.
+type dhcpclient, domain;
+
+recovery_only(`
+    domain_trans(init, rootfs, dhcpclient)
+    net_domain(dhcpclient)
+
+    allow dhcpclient self:capability { net_admin net_raw };
+    allow dhcpclient self:netlink_route_socket { ioctl write nlmsg_write };
+    allowxperm dhcpclient self:netlink_route_socket nlmsg { RTM_NEWADDR RTM_NEWROUTE };
+    allowxperm dhcpclient self:netlink_route_socket ioctl {
+        SIOCGIFFLAGS SIOCGIFHWADDR SIOCGIFINDEX SIOCSIFFLAGS SIOCSIFMTU
+    };
+    allow dhcpclient self:packet_socket { create bind write read };
+
+    set_prop(dhcpclient, vendor_net_prop)
+')

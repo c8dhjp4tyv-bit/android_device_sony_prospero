@@ -25,3 +25,6 @@ set_prop(vendor_init, vendor_minigbm_prop)
 
 # Mainline audio HAL tuning (vendor.audio.mainline.*).
 vendor_internal_prop(vendor_audio_prop)
+
+# Gateway and DNS servers that the recovery's DHCP client got.
+vendor_internal_prop(vendor_net_prop)
