@@ -159,6 +159,9 @@ TARGET_ENABLE_RECOVERY_ETHERNET_DHCP := true
 PRODUCT_SOONG_NAMESPACES += device/mainline/common
 include device/mainline/common/optional/recovery-ethernet-dhcp/product.mk
 
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/init.recovery.ps5.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.ps5.rc
+
 # Power
 PRODUCT_PACKAGES += \
     android.hardware.power-service.prospero

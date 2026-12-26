@@ -1,0 +1,15 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Without a USB device controller, adbd and minadbd listen on the network.
+# Recovery still waits for sys.usb.state, which only follows sys.usb.config
+# if the USB mode is known.
+on early-fs
+    setprop sys.usb.configfs 0
+
+# "Enable ADB" doesn't go through sys.usb.config. Without it, sideloading
+# wouldn't stop adbd, which holds the port, or bring it back afterwards.
+on property:ro.adb.secure.recovery=0
+    setprop sys.usb.config adb
