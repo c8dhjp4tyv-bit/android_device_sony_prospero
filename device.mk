@@ -109,7 +109,6 @@ PRODUCT_PACKAGES += \
 
 # Graphics
 PRODUCT_PACKAGES += \
-    com.android.hardware.graphics.composer.drm_hwcomposer \
     libEGL_angle \
     libGLESv1_CM_angle \
     libGLESv2_angle \
@@ -123,6 +122,13 @@ TARGET_GRAPHICS_ALLOCATOR_HAL := minigbm-upstream
 TARGET_MINIGBM_PLATFORM := generic
 include device/mainline/common/optional/mesa/product.mk
 include device/mainline/common/optional/minigbm-upstream/product.mk
+
+# drm_hwcomposer-upstream, with the boot display mode and legacy HDR10 opt-ins.
+TARGET_GRAPHICS_COMPOSER_HAL := drm_hwcomposer
+include device/mainline/common/optional/drm_hwcomposer/product.mk
+PRODUCT_VENDOR_PROPERTIES += \
+    vendor.hwc.drm.boot_mode_enabled=1 \
+    vendor.hwc.drm.legacy_hdr10=1
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
