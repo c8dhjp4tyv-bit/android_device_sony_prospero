@@ -24,6 +24,8 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 # GLES stays on ANGLE.
 MAINLINE_COMMON_PATH ?= device/mainline/common
 BOARD_MESA3D_VULKAN_DRIVERS := amd
+# libdrm_amdgpu 2.4.133+ for the SMEM with NULL PRT workaround.
+BOARD_MESA3D_USES_LIBDRM_UPSTREAM := true
 # Vulkan only: minigbm allocates buffers, so Mesa's GBM is not needed.
 BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
 # Vulkan Video for the Codec2 HAL: H.264/H.265 decode and encode, VP9 decode.

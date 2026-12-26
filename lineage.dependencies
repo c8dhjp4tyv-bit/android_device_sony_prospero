@@ -1,7 +1,15 @@
 [
     {
+        "repository": "android_device_mainline_common",
+        "target_path": "device/mainline/common"
+    },
+    {
         "repository": "android_external_ffmpeg",
         "target_path": "external/ffmpeg"
+    },
+    {
+        "repository": "android_external_libdrm-upstream",
+        "target_path": "external/libdrm-upstream"
     },
     {
         "repository": "android_kernel_sony_prospero",
