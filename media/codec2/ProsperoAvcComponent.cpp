@@ -160,13 +160,15 @@ public:
                              {C2Config::LEVEL_HEVC_MAIN_1, C2Config::LEVEL_HEVC_MAIN_2,
                               C2Config::LEVEL_HEVC_MAIN_2_1, C2Config::LEVEL_HEVC_MAIN_3,
                               C2Config::LEVEL_HEVC_MAIN_3_1, C2Config::LEVEL_HEVC_MAIN_4,
-                              C2Config::LEVEL_HEVC_MAIN_4_1, C2Config::LEVEL_HEVC_MAIN_5});
+                              C2Config::LEVEL_HEVC_MAIN_4_1, C2Config::LEVEL_HEVC_MAIN_5,
+                              C2Config::LEVEL_HEVC_MAIN_5_1});
             break;
         case ProsperoDecoder::Vp9:
             addProfileLevels({C2Config::PROFILE_VP9_0},
                              {C2Config::LEVEL_VP9_1, C2Config::LEVEL_VP9_1_1, C2Config::LEVEL_VP9_2,
                               C2Config::LEVEL_VP9_2_1, C2Config::LEVEL_VP9_3, C2Config::LEVEL_VP9_3_1,
-                              C2Config::LEVEL_VP9_4, C2Config::LEVEL_VP9_4_1, C2Config::LEVEL_VP9_5});
+                              C2Config::LEVEL_VP9_4, C2Config::LEVEL_VP9_4_1, C2Config::LEVEL_VP9_5,
+                              C2Config::LEVEL_VP9_5_1});
             break;
         }
         addParameter(DefineParam(maxInput_, C2_PARAMKEY_INPUT_MAX_BUFFER_SIZE)
