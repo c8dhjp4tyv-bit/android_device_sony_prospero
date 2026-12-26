@@ -1,0 +1,7 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Apps share the codec's message queues as memfds. Mirrors mediaswcodec.te.
+allow mediacodec appdomain:memfd_file { getattr read write map };
