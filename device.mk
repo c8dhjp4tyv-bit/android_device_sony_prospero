@@ -67,12 +67,15 @@ AB_OTA_POSTINSTALL_CONFIG += \
     POSTINSTALL_OPTIONAL_system=true
 
 PRODUCT_PACKAGES += \
+    android.hardware.boot-service.default_recovery \
     bootctl \
     com.android.hardware.boot \
     otapreopt_script \
+    snapuserd.recovery \
     snapuserd_ramdisk \
     update_engine \
     update_engine_client \
+    update_engine_sideload \
     update_verifier
 
 # Display
