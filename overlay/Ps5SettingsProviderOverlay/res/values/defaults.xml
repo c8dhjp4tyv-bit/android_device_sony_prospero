@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+    SPDX-FileCopyrightText: The LineageOS Project
+    SPDX-License-Identifier: Apache-2.0
+-->
 <resources>
     <!-- The console has no battery, so Android always sees it as plugged in;
          staying on would keep the screen saver and sleep from ever starting. -->

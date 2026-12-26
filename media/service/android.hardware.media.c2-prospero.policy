@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: The LineageOS Project
 # SPDX-License-Identifier: Apache-2.0
 # Additional x86_64 calls observed for Vulkan Video, libdrm and their workers.
 # The platform Codec2 policy, including its crash_dump include, is loaded first.
