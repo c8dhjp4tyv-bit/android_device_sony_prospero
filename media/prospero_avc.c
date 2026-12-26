@@ -295,7 +295,6 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     if (hw->format != AV_PIX_FMT_VULKAN || !hw->hw_frames_ctx ||
         !valid_dimensions(hw->width, hw->height, decoder->format->max_width,
                           decoder->format->max_coded_height) ||
-        (hw->flags & AV_FRAME_FLAG_INTERLACED) ||
         ((hw->crop_left | hw->crop_right | hw->crop_top | hw->crop_bottom) & 1)) {
         av_frame_unref(hw);
         return AVERROR(ENOTSUP);
