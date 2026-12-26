@@ -1,0 +1,13 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+recovery_only(`
+    # Answer the questions of adbd about unknown computers, like system_server in Android.
+    allow recovery adbd_socket:sock_file write;
+    allow recovery adbd:unix_stream_socket connectto;
+
+    # Replace the /adb_keys link of the ramdisk by the allowed keys.
+    allow recovery rootfs:lnk_file unlink;
+')

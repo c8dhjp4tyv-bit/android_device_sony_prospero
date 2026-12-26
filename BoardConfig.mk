@@ -66,6 +66,7 @@ TARGET_NO_BOOTLOADER := true
 BOARD_USES_RECOVERY_AS_BOOT := true
 TARGET_RECOVERY_FSTAB_GENRULE := prospero_fstab_usb_gen
 TARGET_RECOVERY_PIXEL_FORMAT := BGRX_8888
+TARGET_RECOVERY_UI_LIB := //$(DEVICE_PATH):librecovery_ui_prospero
 include $(MAINLINE_COMMON_PATH)/optional/recovery-ethernet-dhcp/board.mk
 
 # Metadata

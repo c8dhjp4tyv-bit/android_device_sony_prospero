@@ -9,7 +9,7 @@
 on early-fs
     setprop sys.usb.configfs 0
 
-# "Enable ADB" doesn't go through sys.usb.config. Without it, sideloading
-# wouldn't stop adbd, which holds the port, or bring it back afterwards.
-on property:ro.adb.secure.recovery=0
-    setprop sys.usb.config adb
+# Recovery starts adbd in every debuggable build. Leave that to "Enable ADB",
+# as adbd opens a network port here.
+on property:service.adb.root=1
+    stop adbd

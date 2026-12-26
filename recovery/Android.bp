@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+
+cc_library_static {
+    name: "librecovery_ui_prospero",
+    recovery_available: true,
+
+    srcs: [
+        "AdbAuthorizer.cpp",
+        "recovery_ui.cpp",
+    ],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+
+    // Only for the headers. librecovery_ui_ext, which includes this library, links libbase and
+    // librecovery_ui.
+    shared_libs: [
+        "libbase",
+        "libcrypto",
+        "librecovery_ui",
+    ],
+}
