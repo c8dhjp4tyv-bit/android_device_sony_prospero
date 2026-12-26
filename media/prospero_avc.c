@@ -284,7 +284,6 @@ static void read_hdr_static(const AVFrame *hw, ProsperoHdrStaticInfo *hdr) {
 int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     if (!decoder || !frame) return AVERROR(EINVAL);
     *frame = (ProsperoAvcFrame){0};
-    av_frame_unref(decoder->download);
     AVFrame *hw = decoder->vulkan;
     int ret;
     do {
@@ -304,14 +303,23 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     const uint64_t work_id = (uint64_t)hw->pts;
     AVFrame *download = decoder->download;
     const AVHWFramesContext *frames = (const AVHWFramesContext *)hw->hw_frames_ctx->data;
-    download->format = frames->sw_format;
-    const int p010 = download->format == AV_PIX_FMT_P010LE;
-    if (download->format != AV_PIX_FMT_NV12 &&
+    const int p010 = frames->sw_format == AV_PIX_FMT_P010LE;
+    if (frames->sw_format != AV_PIX_FMT_NV12 &&
         !(p010 && decoder->format->id == AV_CODEC_ID_HEVC)) {
         ret = AVERROR(ENOTSUP);
         goto done;
     }
     const int bytes_per_sample = p010 ? 2 : 1;
+    // Reuse the buffer: faulting in up to 25 MB per picture is slower than decoding.
+    if (download->format != frames->sw_format || download->width != hw->width ||
+        download->height != hw->height || !download->buf[0]) {
+        av_frame_unref(download);
+        download->format = frames->sw_format;
+        download->width = hw->width;
+        download->height = hw->height;
+        ret = av_frame_get_buffer(download, 0);
+        if (ret < 0) goto done;
+    }
     ret = av_hwframe_transfer_data(download, hw, 0);
     if (ret < 0) goto done;
     if (!download->data[0] || !download->data[1] ||
@@ -320,22 +328,19 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
         ret = AVERROR(EIO);
         goto done;
     }
-    download->crop_left = hw->crop_left;
-    download->crop_top = hw->crop_top;
-    download->crop_right = hw->crop_right;
-    download->crop_bottom = hw->crop_bottom;
-    ret = av_frame_apply_cropping(download, AV_FRAME_CROP_UNALIGNED);
-    if (ret < 0) goto done;
-    if (!valid_dimensions(download->width, download->height, decoder->format->max_width,
-                          decoder->format->max_height)) {
+    const int width = hw->width - (int)(hw->crop_left + hw->crop_right);
+    const int height = hw->height - (int)(hw->crop_top + hw->crop_bottom);
+    if (!valid_dimensions(width, height, decoder->format->max_width, decoder->format->max_height)) {
         ret = AVERROR(ENOTSUP);
         goto done;
     }
+    const size_t left = hw->crop_left * bytes_per_sample;
     *frame = (ProsperoAvcFrame){
-        .width = download->width, .height = download->height,
+        .width = width, .height = height,
         .pixel_format = p010 ? PROSPERO_VIDEO_P010 : PROSPERO_VIDEO_NV12,
         .stride_y = download->linesize[0], .stride_uv = download->linesize[1],
-        .y = download->data[0], .uv = download->data[1],
+        .y = download->data[0] + hw->crop_top * download->linesize[0] + left,
+        .uv = download->data[1] + hw->crop_top / 2 * download->linesize[1] + left,
         .color_primaries = hw->color_primaries, .color_transfer = hw->color_trc,
         .color_matrix = hw->colorspace, .color_range = hw->color_range,
         .work_id = work_id,
@@ -351,7 +356,6 @@ done:
 
 void prospero_avc_flush(ProsperoAvc *decoder) {
     if (!decoder) return;
-    av_frame_unref(decoder->download);
     av_frame_unref(decoder->vulkan);
     avcodec_flush_buffers(decoder->codec);
     decoder->inputs_since_frame = 0;
