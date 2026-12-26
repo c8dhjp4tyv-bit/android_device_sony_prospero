@@ -12,7 +12,7 @@ cc_binary {
     defaults: ["libcodec2-aidl-V2-defaults"],
     srcs: ["ProsperoCodec2Service.cpp"],
     static_libs: [
-        "libcodec2_prospero_avc_component",
+        "libcodec2_prospero_decoder_component",
         "libcodec2_prospero_encoder_component",
     ],
     shared_libs: [
@@ -27,7 +27,7 @@ cc_binary {
     // Install the backends without making them startup linker dependencies.
     required: [
         "android.hardware.media.c2-default-seccomp_policy",
-        "libprospero_avc",
+        "libprospero_decoder",
         "libprospero_encoder",
         "prospero_codec2_seccomp_policy",
         "prospero_media_codecs",

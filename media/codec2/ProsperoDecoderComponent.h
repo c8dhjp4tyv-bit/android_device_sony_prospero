@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef PROSPERO_AVC_COMPONENT_H
-#define PROSPERO_AVC_COMPONENT_H
+#ifndef PROSPERO_DECODER_COMPONENT_H
+#define PROSPERO_DECODER_COMPONENT_H
 
 #include <C2Component.h>
 #include <memory>

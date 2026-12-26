@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "prospero_avc.h"
+#include "prospero_decoder.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -42,7 +42,7 @@ static const DecodeFormat formats_by_codec[] = {
     },
 };
 
-struct ProsperoAvc {
+struct ProsperoDecoderContext {
     const DecodeFormat *format;
     AVCodecContext *codec;
     AVFrame *vulkan;
@@ -60,20 +60,20 @@ struct ProsperoAvc {
 /* These errors mean that FFmpeg has consumed the packet but could not decode it,
  * so it can go on with the next one. Streams that get_format() rejects end up
  * with them too, but after decoding began that may be just a corrupt header. */
-static int skip_corrupt(const ProsperoAvc *decoder, int result) {
+static int skip_corrupt(const ProsperoDecoderContext *decoder, int result) {
     if (result != AVERROR_INVALIDDATA && result != AVERROR_PATCHWELCOME && result != AVERROR(EINVAL)) return 0;
     if (decoder->unsupported && !decoder->decoded) return 0;
     return decoder->inputs_since_frame < PROSPERO_VIDEO_MAX_LOST_INPUTS;
 }
 
 static int normalize_result(int result) {
-    if (result == AVERROR(EAGAIN)) return PROSPERO_AVC_AGAIN;
-    if (result == AVERROR_EOF) return PROSPERO_AVC_END;
+    if (result == AVERROR(EAGAIN)) return PROSPERO_DECODER_AGAIN;
+    if (result == AVERROR_EOF) return PROSPERO_DECODER_END;
     return result;
 }
 
 static enum AVPixelFormat choose_vulkan(AVCodecContext *context, const enum AVPixelFormat *formats) {
-    ProsperoAvc *decoder = context->opaque;
+    ProsperoDecoderContext *decoder = context->opaque;
     decoder->unsupported = 1;
     if (context->coded_width > decoder->format->max_width ||
         context->coded_height > decoder->format->max_coded_height) {
@@ -147,19 +147,14 @@ static int valid_dimensions(int width, int height, int max_width, int max_height
            height <= max_height && !(width & 1) && !(height & 1);
 }
 
-int prospero_avc_open(ProsperoAvc **decoder, int width, int height,
-                      const uint8_t *extradata, size_t extradata_size) {
-    return prospero_video_open(decoder, PROSPERO_CODEC_AVC, width, height, extradata, extradata_size);
-}
-
-int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int width, int height,
-                        const uint8_t *extradata, size_t extradata_size) {
+int prospero_decoder_open(ProsperoDecoderContext **decoder, ProsperoVideoCodec codec, int width, int height,
+                          const uint8_t *extradata, size_t extradata_size) {
     if (!decoder) return AVERROR(EINVAL);
     *decoder = NULL;
     if ((unsigned)codec >= sizeof(formats_by_codec) / sizeof(formats_by_codec[0])) return AVERROR(EINVAL);
     const DecodeFormat *format = &formats_by_codec[codec];
     if (((width || height) && !valid_dimensions(width, height, format->max_width, format->max_height)) ||
-        (extradata_size && !extradata) || extradata_size > PROSPERO_AVC_MAX_CSD) {
+        (extradata_size && !extradata) || extradata_size > PROSPERO_DECODER_MAX_CSD) {
         return AVERROR(EINVAL);
     }
     const AVCodec *implementation = avcodec_find_decoder(format->id);
@@ -176,7 +171,7 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
     }
     if (!has_vulkan) return AVERROR(ENOSYS);
 
-    ProsperoAvc *s = calloc(1, sizeof(*s));
+    ProsperoDecoderContext *s = calloc(1, sizeof(*s));
     if (!s) return AVERROR(ENOMEM);
     s->format = format;
     s->codec = avcodec_alloc_context3(implementation);
@@ -205,14 +200,14 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
     ret = avcodec_open2(s->codec, implementation, NULL);
     if (ret < 0) goto fail;
     *decoder = s;
-    return PROSPERO_AVC_OK;
+    return PROSPERO_DECODER_OK;
 
 fail:
-    prospero_avc_close(s);
+    prospero_decoder_close(s);
     return ret;
 }
 
-void prospero_avc_close(ProsperoAvc *decoder) {
+void prospero_decoder_close(ProsperoDecoderContext *decoder) {
     if (!decoder) return;
     av_frame_free(&decoder->download);
     av_frame_free(&decoder->held);
@@ -221,8 +216,8 @@ void prospero_avc_close(ProsperoAvc *decoder) {
     free(decoder);
 }
 
-int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                        uint64_t work_id, ProsperoInput **input) {
+int prospero_decoder_send(ProsperoDecoderContext *decoder, const uint8_t *data, size_t size,
+                          uint64_t work_id, ProsperoInput **input) {
     if (input) *input = NULL;
     if (!decoder || !data || !size) return AVERROR(EINVAL);
     const size_t max_au = decoder->format->id == AV_CODEC_ID_H264
@@ -249,15 +244,15 @@ int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
     return normalize_result(ret);
 }
 
-int prospero_video_input_done(const ProsperoInput *input) {
+int prospero_decoder_input_done(const ProsperoInput *input) {
     return input && av_buffer_get_ref_count(input) == 1;
 }
 
-void prospero_video_input_free(ProsperoInput *input) {
+void prospero_decoder_input_free(ProsperoInput *input) {
     av_buffer_unref(&input);
 }
 
-int prospero_avc_drain(ProsperoAvc *decoder) {
+int prospero_decoder_drain(ProsperoDecoderContext *decoder) {
     return decoder ? normalize_result(avcodec_send_packet(decoder->codec, NULL)) : AVERROR(EINVAL);
 }
 
@@ -288,11 +283,11 @@ static void read_hdr_static(const AVFrame *hw, ProsperoHdrStaticInfo *hdr) {
 /* Downloading a picture waits until it is decoded. Hold HEVC pictures above 1080p
  * back until the next one, so that 4K can decode one while downloading another.
  * VP9 output must come with its input, and smaller pictures don't need this. */
-static int hold_back(const ProsperoAvc *decoder, const AVFrame *hw) {
+static int hold_back(const ProsperoDecoderContext *decoder, const AVFrame *hw) {
     return decoder->format->id == AV_CODEC_ID_HEVC && hw->width * hw->height > 1920 * 1088;
 }
 
-static int receive_picture(ProsperoAvc *decoder) {
+static int receive_picture(ProsperoDecoderContext *decoder) {
     AVFrame *hw = decoder->vulkan;
     for (;;) {
         const int ret = avcodec_receive_frame(decoder->codec, hw);
@@ -317,9 +312,9 @@ static int receive_picture(ProsperoAvc *decoder) {
     }
 }
 
-int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
+int prospero_decoder_receive(ProsperoDecoderContext *decoder, ProsperoVideoFrame *frame) {
     if (!decoder || !frame) return AVERROR(EINVAL);
-    *frame = (ProsperoAvcFrame){0};
+    *frame = (ProsperoVideoFrame){0};
     int ret = receive_picture(decoder);
     if (ret != 0) return normalize_result(ret);
     AVFrame *hw = decoder->vulkan;
@@ -365,7 +360,7 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
         goto done;
     }
     const size_t left = hw->crop_left * bytes_per_sample;
-    *frame = (ProsperoAvcFrame){
+    *frame = (ProsperoVideoFrame){
         .width = width, .height = height,
         .pixel_format = p010 ? PROSPERO_VIDEO_P010 : PROSPERO_VIDEO_NV12,
         .stride_y = download->linesize[0], .stride_uv = download->linesize[1],
@@ -377,14 +372,14 @@ int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     };
     if (p010 && hw->color_trc == AVCOL_TRC_SMPTE2084)
         read_hdr_static(hw, &frame->hdr_static);
-    ret = PROSPERO_AVC_OK;
+    ret = PROSPERO_DECODER_OK;
 
 done:
     av_frame_unref(hw);
     return ret;
 }
 
-void prospero_avc_flush(ProsperoAvc *decoder) {
+void prospero_decoder_flush(ProsperoDecoderContext *decoder) {
     if (!decoder) return;
     av_frame_unref(decoder->held);
     av_frame_unref(decoder->vulkan);

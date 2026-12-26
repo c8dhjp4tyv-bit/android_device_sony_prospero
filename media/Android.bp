@@ -29,9 +29,9 @@ cc_defaults {
 }
 
 cc_library_shared {
-    name: "libprospero_avc",
+    name: "libprospero_decoder",
     defaults: ["prospero_ffmpeg_defaults"],
-    srcs: ["prospero_avc.c"],
+    srcs: ["prospero_decoder.c"],
 }
 
 cc_library_shared {
@@ -59,9 +59,9 @@ cc_defaults {
 }
 
 cc_library_static {
-    name: "libcodec2_prospero_avc_component",
+    name: "libcodec2_prospero_decoder_component",
     defaults: ["prospero_codec2_defaults"],
-    srcs: ["codec2/ProsperoAvcComponent.cpp"],
+    srcs: ["codec2/ProsperoDecoderComponent.cpp"],
 }
 
 cc_library_static {

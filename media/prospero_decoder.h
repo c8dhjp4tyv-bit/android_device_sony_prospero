@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#ifndef PROSPERO_AVC_H
-#define PROSPERO_AVC_H
+#ifndef PROSPERO_DECODER_H
+#define PROSPERO_DECODER_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-typedef struct ProsperoAvc ProsperoAvc;
+typedef struct ProsperoDecoderContext ProsperoDecoderContext;
 typedef struct AVBufferRef ProsperoInput;
 
 typedef enum ProsperoVideoCodec {
@@ -19,14 +19,14 @@ typedef enum ProsperoVideoCodec {
 } ProsperoVideoCodec;
 
 enum {
-    PROSPERO_AVC_OK = 0,
-    PROSPERO_AVC_AGAIN = 1,
-    PROSPERO_AVC_END = 2,
+    PROSPERO_DECODER_OK = 0,
+    PROSPERO_DECODER_AGAIN = 1,
+    PROSPERO_DECODER_END = 2,
     PROSPERO_AVC_MAX_WIDTH = 1920,
     PROSPERO_AVC_MAX_HEIGHT = 1080,
     PROSPERO_VIDEO_4K_MAX_WIDTH = 4096,
     PROSPERO_VIDEO_4K_MAX_HEIGHT = 2176,
-    PROSPERO_AVC_MAX_CSD = 1U << 20,
+    PROSPERO_DECODER_MAX_CSD = 1U << 20,
     PROSPERO_AVC_MAX_AU = 4U << 20,
     PROSPERO_VIDEO_4K_MAX_AU = 8U << 20,
 };
@@ -47,7 +47,7 @@ typedef struct ProsperoHdrStaticInfo {
 
 /* Nonnegative return values are above; negative values are FFmpeg errors.
  * Calls for the same decoder must be serialized. Strides are in bytes. */
-typedef struct ProsperoAvcFrame {
+typedef struct ProsperoVideoFrame {
     int width;
     int height;
     ProsperoVideoPixelFormat pixel_format;
@@ -63,34 +63,32 @@ typedef struct ProsperoAvcFrame {
     ProsperoHdrStaticInfo hdr_static;
     /* Caller-supplied packet identity, preserved across frame reordering. */
     uint64_t work_id;
-} ProsperoAvcFrame;
+} ProsperoVideoFrame;
 
 /* width/height and codec configuration may be omitted (0/0 and NULL/0) for
  * Annex B streams with in-band parameter sets. AVCC extradata is optional
  * for Annex B and required when submitting length-prefixed access units. */
-int prospero_avc_open(ProsperoAvc **decoder, int width, int height,
-                      const uint8_t *extradata, size_t extradata_size);
 /* HEVC accepts Annex B or hvcC configuration. VP9 accepts complete samples,
  * including superframes, and does not require configuration out of band. */
-int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int width, int height,
-                        const uint8_t *extradata, size_t extradata_size);
-void prospero_avc_close(ProsperoAvc *decoder);
+int prospero_decoder_open(ProsperoDecoderContext **decoder, ProsperoVideoCodec codec, int width, int height,
+                          const uint8_t *extradata, size_t extradata_size);
+void prospero_decoder_close(ProsperoDecoderContext *decoder);
 
 /* Submits one complete access unit, copying its bytes. If it returns AGAIN,
  * receive available frames before resubmitting the same packet. Corrupt data
  * is skipped: it is not an error unless nothing decodes for a long time. */
 /* When requested, a successful submission returns a caller-owned packet token.
  * Once only the caller retains it, no picture can still be emitted for it. */
-int prospero_video_send(ProsperoAvc *decoder, const uint8_t *data, size_t size,
-                        uint64_t work_id, ProsperoInput **input);
-int prospero_video_input_done(const ProsperoInput *input);
-void prospero_video_input_free(ProsperoInput *input);
+int prospero_decoder_send(ProsperoDecoderContext *decoder, const uint8_t *data, size_t size,
+                          uint64_t work_id, ProsperoInput **input);
+int prospero_decoder_input_done(const ProsperoInput *input);
+void prospero_decoder_input_free(ProsperoInput *input);
 /* After a successful drain, receive until END. */
-int prospero_avc_drain(ProsperoAvc *decoder);
+int prospero_decoder_drain(ProsperoDecoderContext *decoder);
 /* y and uv are borrowed until the next receive, flush or close. */
-int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame);
+int prospero_decoder_receive(ProsperoDecoderContext *decoder, ProsperoVideoFrame *frame);
 /* Discards buffered frames. The next input must be a random access point. */
-void prospero_avc_flush(ProsperoAvc *decoder);
+void prospero_decoder_flush(ProsperoDecoderContext *decoder);
 
 #ifdef __cplusplus
 }

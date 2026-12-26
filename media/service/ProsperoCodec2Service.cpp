@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "ProsperoAvcComponent.h"
+#include "ProsperoDecoderComponent.h"
 #include "ProsperoEncoderComponent.h"
 
 #include <C2PlatformSupport.h>

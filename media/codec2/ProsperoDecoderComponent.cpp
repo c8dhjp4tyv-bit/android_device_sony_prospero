@@ -2,8 +2,8 @@
 #define LOG_TAG "ProsperoDecoderComponent"
 #define ATRACE_TAG ATRACE_TAG_VIDEO
 
-#include "ProsperoAvcComponent.h"
-#include "prospero_avc.h"
+#include "ProsperoDecoderComponent.h"
+#include "prospero_decoder.h"
 
 #include <C2Buffer.h>
 #include <C2Config.h>
@@ -57,46 +57,46 @@ std::array<std::atomic<unsigned>, 3> gActiveSessions{};
 
 // Only the decode worker touches this library, including when its dependencies are missing.
 // The service can still register, list components and answer interface queries in that case.
-class AvcBackend {
+class DecoderBackend {
 public:
-    AvcBackend() : handle_(dlopen("libprospero_avc.so", RTLD_NOW | RTLD_LOCAL)) {
+    DecoderBackend() : handle_(dlopen("libprospero_decoder.so", RTLD_NOW | RTLD_LOCAL)) {
         if (!handle_) {
             ALOGE("Cannot load the Prospero decode backend: %s", dlerror());
             return;
         }
 
-        open = symbol<decltype(open)>("prospero_video_open");
-        close = symbol<decltype(close)>("prospero_avc_close");
-        send = symbol<decltype(send)>("prospero_video_send");
-        inputDone = symbol<decltype(inputDone)>("prospero_video_input_done");
-        freeInput = symbol<decltype(freeInput)>("prospero_video_input_free");
-        drain = symbol<decltype(drain)>("prospero_avc_drain");
-        receive = symbol<decltype(receive)>("prospero_avc_receive");
-        flush = symbol<decltype(flush)>("prospero_avc_flush");
+        open = symbol<decltype(open)>("prospero_decoder_open");
+        close = symbol<decltype(close)>("prospero_decoder_close");
+        send = symbol<decltype(send)>("prospero_decoder_send");
+        inputDone = symbol<decltype(inputDone)>("prospero_decoder_input_done");
+        freeInput = symbol<decltype(freeInput)>("prospero_decoder_input_free");
+        drain = symbol<decltype(drain)>("prospero_decoder_drain");
+        receive = symbol<decltype(receive)>("prospero_decoder_receive");
+        flush = symbol<decltype(flush)>("prospero_decoder_flush");
 
         if (!available()) ALOGE("Incomplete Prospero decode backend");
     }
 
-    ~AvcBackend() {
+    ~DecoderBackend() {
         if (handle_) dlclose(handle_);
     }
 
-    AvcBackend(const AvcBackend&) = delete;
-    AvcBackend& operator=(const AvcBackend&) = delete;
+    DecoderBackend(const DecoderBackend&) = delete;
+    DecoderBackend& operator=(const DecoderBackend&) = delete;
 
     bool available() const {
         return open && close && send && inputDone && freeInput &&
                drain && receive && flush;
     }
 
-    decltype(&prospero_video_open) open = nullptr;
-    decltype(&prospero_avc_close) close = nullptr;
-    decltype(&prospero_video_send) send = nullptr;
-    decltype(&prospero_video_input_done) inputDone = nullptr;
-    decltype(&prospero_video_input_free) freeInput = nullptr;
-    decltype(&prospero_avc_drain) drain = nullptr;
-    decltype(&prospero_avc_receive) receive = nullptr;
-    decltype(&prospero_avc_flush) flush = nullptr;
+    decltype(&prospero_decoder_open) open = nullptr;
+    decltype(&prospero_decoder_close) close = nullptr;
+    decltype(&prospero_decoder_send) send = nullptr;
+    decltype(&prospero_decoder_input_done) inputDone = nullptr;
+    decltype(&prospero_decoder_input_free) freeInput = nullptr;
+    decltype(&prospero_decoder_drain) drain = nullptr;
+    decltype(&prospero_decoder_receive) receive = nullptr;
+    decltype(&prospero_decoder_flush) flush = nullptr;
 
 private:
     template <typename T>
@@ -107,8 +107,8 @@ private:
     void* const handle_;
 };
 
-const AvcBackend& backend() {
-    static const AvcBackend api;
+const DecoderBackend& backend() {
+    static const DecoderBackend api;
     return api;
 }
 
@@ -117,7 +117,7 @@ public:
     DecoderParams(const std::shared_ptr<C2ReflectorHelper>& helper, const ProsperoDecoderInfo& info)
         : SimpleInterface<void>::BaseParams(helper, info.name,
               C2Component::KIND_DECODER, C2Component::DOMAIN_VIDEO, info.mediaType) {
-        noInputReferences();  // ProsperoAvc copies compressed input on submission.
+        noInputReferences();  // ProsperoDecoderContext copies compressed input on submission.
         noOutputReferences(); // The Vulkan DPB never references the copied output blocks.
         noInputLatency();
         noTimeStretch();
@@ -434,7 +434,7 @@ protected:
                     csd_.clear();
                     receivingCsd_ = true;
                 }
-                if (size > PROSPERO_AVC_MAX_CSD - csd_.size()) {
+                if (size > PROSPERO_DECODER_MAX_CSD - csd_.size()) {
                     fail(work.get(), C2_BAD_VALUE);
                     return;
                 }
@@ -458,7 +458,7 @@ protected:
             };
             bool backendEos = false;
             int rc = send();
-            if (rc == PROSPERO_AVC_AGAIN) {
+            if (rc == PROSPERO_DECODER_AGAIN) {
                 c2_status_t status = collect(&work, pool, &backendEos);
                 if (status != C2_OK || backendEos) {
                     fail(work.get(), status != C2_OK ? status : C2_CORRUPTED);
@@ -466,7 +466,7 @@ protected:
                 }
                 rc = send();
             }
-            if (rc != PROSPERO_AVC_OK) { fail(work.get(), backendError(rc)); return; }
+            if (rc != PROSPERO_DECODER_OK) { fail(work.get(), backendError(rc)); return; }
             pending_.insert(id);
             if (input) trackedInputs_.emplace(id, InputToken(input, backend().freeInput));
             c2_status_t status = collect(&work, pool, &backendEos);
@@ -507,11 +507,11 @@ private:
     c2_status_t openDecoder() {
         const auto& api = backend();
         if (!api.available()) return C2_NO_INIT;
-        ProsperoAvc* instance = nullptr;
+        ProsperoDecoderContext* instance = nullptr;
         const auto codec = info_.codec == ProsperoDecoder::Hevc ? PROSPERO_CODEC_HEVC
             : info_.codec == ProsperoDecoder::Vp9 ? PROSPERO_CODEC_VP9 : PROSPERO_CODEC_AVC;
         int rc = api.open(&instance, codec, 0, 0, csd_.data(), csd_.size());
-        if (rc != PROSPERO_AVC_OK) return backendError(rc);
+        if (rc != PROSPERO_DECODER_OK) return backendError(rc);
         decoder_ = decltype(decoder_)(instance, api.close);
         return C2_OK;
     }
@@ -585,7 +585,7 @@ private:
         }
     }
 
-    c2_status_t getOutputFormat(const ProsperoAvcFrame& frame, uint32_t* format) {
+    c2_status_t getOutputFormat(const ProsperoVideoFrame& frame, uint32_t* format) {
         *format = HAL_PIXEL_FORMAT_YCBCR_420_888;
         if (info_.codec != ProsperoDecoder::Hevc) return C2_OK;
         if (!requestedFormat_) {
@@ -604,7 +604,7 @@ private:
         return C2_OK;
     }
 
-    c2_status_t copyFrame(const ProsperoAvcFrame& frame, uint32_t format,
+    c2_status_t copyFrame(const ProsperoVideoFrame& frame, uint32_t format,
                           const std::shared_ptr<C2BlockPool>& pool, std::shared_ptr<C2Buffer>* buffer) {
         if (!pool || !frame.y || !frame.uv || frame.width < static_cast<int>(kMinDimension) ||
             frame.height < static_cast<int>(kMinDimension) ||
@@ -666,7 +666,7 @@ private:
         return *buffer ? C2_OK : C2_NO_MEMORY;
     }
 
-    c2_status_t getFrameColor(const ProsperoAvcFrame& frame, C2StreamColorAspectsInfo::output* color) {
+    c2_status_t getFrameColor(const ProsperoVideoFrame& frame, C2StreamColorAspectsInfo::output* color) {
         const std::array vui{frame.color_primaries, frame.color_transfer,
                              frame.color_matrix, frame.color_range};
         if (codedColor_ != vui) {
@@ -687,7 +687,7 @@ private:
         return intf()->query_vb({color}, {}, C2_MAY_BLOCK, nullptr);
     }
 
-    bool updateHdrStatic(const ProsperoAvcFrame& frame, const std::shared_ptr<C2Buffer>& buffer,
+    bool updateHdrStatic(const ProsperoVideoFrame& frame, const std::shared_ptr<C2Buffer>& buffer,
                          std::shared_ptr<C2StreamHdrStaticMetadataInfo::output>* info) {
         if (info_.codec != ProsperoDecoder::Hevc) return false;
         const auto& p = frame.hdr_static.chromaticity;
@@ -716,13 +716,13 @@ private:
         using Complete = std::function<void(const std::unique_ptr<C2Work>&, C2FrameData::flags_t)>;
         Complete lastVp9Output;
         for (;;) {
-            ProsperoAvcFrame frame{};
+            ProsperoVideoFrame frame{};
             int rc;
             {
                 ATRACE_NAME("ProsperoVideo/receive-and-download");
                 rc = backend().receive(decoder_.get(), &frame);
             }
-            if (rc == PROSPERO_AVC_AGAIN) {
+            if (rc == PROSPERO_DECODER_AGAIN) {
                 if (info_.codec == ProsperoDecoder::Vp9 && current) {
                     const auto id = (*current)->input.ordinal.frameIndex.peekull();
                     if (pending_.erase(id)) {
@@ -742,12 +742,12 @@ private:
                 completeHidden(current, /*eof=*/false);
                 return C2_OK;
             }
-            if (rc == PROSPERO_AVC_END) {
+            if (rc == PROSPERO_DECODER_END) {
                 completeHidden(current, /*eof=*/true);
                 *backendEos = true;
                 return C2_OK;
             }
-            if (rc != PROSPERO_AVC_OK) return backendError(rc);
+            if (rc != PROSPERO_DECODER_OK) return backendError(rc);
             if (pending_.count(frame.work_id) != 1) return C2_CORRUPTED;
             std::shared_ptr<C2Buffer> buffer;
             uint32_t pixelFormat;
@@ -827,22 +827,22 @@ private:
         if (!decoder_) return C2_OK;
         int rc = backend().drain(decoder_.get());
         bool backendEos = false;
-        if (rc == PROSPERO_AVC_AGAIN) {
+        if (rc == PROSPERO_DECODER_AGAIN) {
             c2_status_t status = collect(current, pool, &backendEos);
             if (status != C2_OK || backendEos) return status != C2_OK ? status : C2_CORRUPTED;
             rc = backend().drain(decoder_.get());
         }
-        if (rc != PROSPERO_AVC_OK) return backendError(rc);
+        if (rc != PROSPERO_DECODER_OK) return backendError(rc);
         c2_status_t status = collect(current, pool, &backendEos, /*draining=*/true);
         if (status != C2_OK) return status;
         return backendEos && pending_.empty() ? C2_OK : C2_CORRUPTED;
     }
 
-    using InputToken = std::unique_ptr<ProsperoInput, decltype(&prospero_video_input_free)>;
+    using InputToken = std::unique_ptr<ProsperoInput, decltype(&prospero_decoder_input_free)>;
     const ProsperoDecoderInfo info_;
     std::atomic<unsigned>& sessions_;
     std::atomic_bool reserved_{false};
-    std::unique_ptr<ProsperoAvc, decltype(&prospero_avc_close)> decoder_{nullptr, nullptr};
+    std::unique_ptr<ProsperoDecoderContext, decltype(&prospero_decoder_close)> decoder_{nullptr, nullptr};
     std::vector<uint8_t> csd_;
     std::unordered_set<uint64_t> pending_;
     std::unordered_map<uint64_t, InputToken> trackedInputs_;
