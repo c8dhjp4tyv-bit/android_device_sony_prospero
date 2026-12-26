@@ -50,8 +50,8 @@ constexpr uint32_t kOutputDelay = 16;
 // last packet, before the next input. CCodec stops queueing at kOutputDelay + 4,
 // so a stream that needs more has to fail here instead of stalling.
 constexpr size_t kMaxPending = kOutputDelay + 3;
-constexpr unsigned kMaxSessions = 2;  // Matches the vendor media codec XML.
-std::atomic<unsigned> gActiveSessions{0};
+constexpr unsigned kMaxSessions = 4;  // Per codec, matches the vendor media codec XML.
+std::array<std::atomic<unsigned>, 3> gActiveSessions{};
 
 // Only the decode worker touches this library, including when its dependencies are missing.
 // The service can still register, list components and answer interface queries in that case.
@@ -335,9 +335,26 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
 public:
     ProsperoDecoderComponent(const ProsperoDecoderInfo& info, c2_node_id_t id,
                              const std::shared_ptr<C2ReflectorHelper>& reflector)
-        : SimpleC2Component(makeProsperoDecoderInterface(info, id, reflector)), info_(info) {}
+        : SimpleC2Component(makeProsperoDecoderInterface(info, id, reflector)), info_(info),
+          sessions_(gActiveSessions[static_cast<size_t>(info.codec)]) {}
 
-    ~ProsperoDecoderComponent() override { closeDecoder(); }
+    ~ProsperoDecoderComponent() override {
+        closeDecoder();
+        releaseSession();
+    }
+
+    // Fail here rather than at the first picture, so that the framework can
+    // reclaim a decoder from another app.
+    c2_status_t start() override {
+        if (reserved_.exchange(true)) return C2_BAD_STATE;
+        if (sessions_.fetch_add(1) >= kMaxSessions) {
+            releaseSession();
+            return C2_NO_MEMORY;
+        }
+        const c2_status_t status = SimpleC2Component::start();
+        if (status != C2_OK) releaseSession();
+        return status;
+    }
 
     c2_status_t drain_nb(drain_mode_t mode) override {
         // FFmpeg cannot empty the reorder queue without also ending the stream.
@@ -351,6 +368,7 @@ protected:
     void onReset() override { onRelease(); }
     void onRelease() override {
         closeDecoder();
+        releaseSession();
         csd_.clear();
         pending_.clear();
         resetOutputInfo();
@@ -487,27 +505,22 @@ private:
     c2_status_t openDecoder() {
         const auto& api = backend();
         if (!api.available()) return C2_NO_INIT;
-        if (gActiveSessions.fetch_add(1, std::memory_order_relaxed) >= kMaxSessions) {
-            gActiveSessions.fetch_sub(1, std::memory_order_relaxed);
-            return C2_NO_MEMORY;
-        }
         ProsperoAvc* instance = nullptr;
         const auto codec = info_.codec == ProsperoDecoder::Hevc ? PROSPERO_CODEC_HEVC
             : info_.codec == ProsperoDecoder::Vp9 ? PROSPERO_CODEC_VP9 : PROSPERO_CODEC_AVC;
         int rc = api.open(&instance, codec, 0, 0, csd_.data(), csd_.size());
-        if (rc != PROSPERO_AVC_OK) {
-            gActiveSessions.fetch_sub(1, std::memory_order_relaxed);
-            return backendError(rc);
-        }
+        if (rc != PROSPERO_AVC_OK) return backendError(rc);
         decoder_ = decltype(decoder_)(instance, api.close);
         return C2_OK;
     }
 
     void closeDecoder() {
         trackedInputs_.clear();
-        if (!decoder_) return;
         decoder_.reset();
-        gActiveSessions.fetch_sub(1, std::memory_order_relaxed);
+    }
+
+    void releaseSession() {
+        if (reserved_.exchange(false)) sessions_.fetch_sub(1);
     }
 
     void resetOutputInfo() {
@@ -825,6 +838,8 @@ private:
 
     using InputToken = std::unique_ptr<ProsperoInput, decltype(&prospero_video_input_free)>;
     const ProsperoDecoderInfo info_;
+    std::atomic<unsigned>& sessions_;
+    std::atomic_bool reserved_{false};
     std::unique_ptr<ProsperoAvc, decltype(&prospero_avc_close)> decoder_{nullptr, nullptr};
     std::vector<uint8_t> csd_;
     std::unordered_set<uint64_t> pending_;
