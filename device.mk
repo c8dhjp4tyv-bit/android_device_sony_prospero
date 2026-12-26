@@ -147,13 +147,8 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init.ps5.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.ps5.rc \
     $(LOCAL_PATH)/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
 
-# Only enable USB storage when vold can exclude the boot disk.
-ifneq ($(wildcard system/vold/ProsperoBootDisk.h),)
+# vold ignores the USB boot disk because it holds /data and /metadata.
 PRODUCT_PACKAGES += prospero_fstab_usb
-else
-PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/fstab.ps5:$(TARGET_COPY_OUT_VENDOR)/etc/fstab.ps5
-endif
 
 # Power
 PRODUCT_PACKAGES += \
