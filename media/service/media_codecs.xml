@@ -34,6 +34,7 @@
             <Limit name="blocks-per-second" range="16-489600" />
             <Limit name="bitrate" range="1-40000000" />
             <Limit name="concurrent-instances" max="2" />
+            <Feature name="adaptive-playback" />
         </MediaCodec>
         <!-- 4K Main/Main10 through level 5, including a block-aligned coded extent. -->
         <MediaCodec name="c2.prospero.hevc.decoder" type="video/hevc" rank="256">
@@ -45,6 +46,7 @@
             <Limit name="frame-rate" range="1-60" />
             <Limit name="bitrate" range="1-25000000" />
             <Limit name="concurrent-instances" max="2" />
+            <Feature name="adaptive-playback" />
         </MediaCodec>
         <MediaCodec name="c2.prospero.vp9.decoder" type="video/x-vnd.on2.vp9" rank="256">
             <Limit name="size" min="64x64" max="4096x2176" />
@@ -55,6 +57,7 @@
             <Limit name="frame-rate" range="1-60" />
             <Limit name="bitrate" range="1-60000000" />
             <Limit name="concurrent-instances" max="2" />
+            <Feature name="adaptive-playback" />
         </MediaCodec>
     </Decoders>
 </MediaCodecs>
