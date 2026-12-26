@@ -47,8 +47,10 @@ constexpr uint32_t maxInputSize(ProsperoDecoder codec) {
 
 constexpr uint32_t kOutputDelay = 16;
 // Besides the 16 pictures of the DPB, FFmpeg can hold the current one and the
-// last packet, before the next input. CCodec stops queueing at kOutputDelay + 4,
-// so a stream that needs more has to fail here instead of stalling.
+// last packet, before the next input. HEVC has less to reorder, which leaves
+// room for the 4K picture that the backend holds back. CCodec stops queueing at
+// kOutputDelay + 4, so a stream that needs more has to fail here instead of
+// stalling.
 constexpr size_t kMaxPending = kOutputDelay + 3;
 constexpr unsigned kMaxSessions = 4;  // Per codec, matches the vendor media codec XML.
 std::array<std::atomic<unsigned>, 3> gActiveSessions{};

@@ -9,6 +9,7 @@
 #include <libavutil/error.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_vulkan.h>
+#include <libavutil/macros.h>
 #include <libavutil/mem.h>
 #include <libavutil/mastering_display_metadata.h>
 
@@ -45,6 +46,7 @@ struct ProsperoAvc {
     const DecodeFormat *format;
     AVCodecContext *codec;
     AVFrame *vulkan;
+    AVFrame *held;
     AVFrame *download;
     int unsupported;
     int decoded;
@@ -179,9 +181,10 @@ int prospero_video_open(ProsperoAvc **decoder, ProsperoVideoCodec codec, int wid
     s->format = format;
     s->codec = avcodec_alloc_context3(implementation);
     s->vulkan = av_frame_alloc();
+    s->held = av_frame_alloc();
     s->download = av_frame_alloc();
     int ret = AVERROR(ENOMEM);
-    if (!s->codec || !s->vulkan || !s->download) goto fail;
+    if (!s->codec || !s->vulkan || !s->held || !s->download) goto fail;
 
     s->codec->width = width;
     s->codec->height = height;
@@ -212,6 +215,7 @@ fail:
 void prospero_avc_close(ProsperoAvc *decoder) {
     if (!decoder) return;
     av_frame_free(&decoder->download);
+    av_frame_free(&decoder->held);
     av_frame_free(&decoder->vulkan);
     avcodec_free_context(&decoder->codec);
     free(decoder);
@@ -281,17 +285,44 @@ static void read_hdr_static(const AVFrame *hw, ProsperoHdrStaticInfo *hdr) {
     }
 }
 
+/* Downloading a picture waits until it is decoded. Hold HEVC pictures above 1080p
+ * back until the next one, so that 4K can decode one while downloading another.
+ * VP9 output must come with its input, and smaller pictures don't need this. */
+static int hold_back(const ProsperoAvc *decoder, const AVFrame *hw) {
+    return decoder->format->id == AV_CODEC_ID_HEVC && hw->width * hw->height > 1920 * 1088;
+}
+
+static int receive_picture(ProsperoAvc *decoder) {
+    AVFrame *hw = decoder->vulkan;
+    for (;;) {
+        const int ret = avcodec_receive_frame(decoder->codec, hw);
+        if (skip_corrupt(decoder, ret)) continue;
+        if (ret == 0) {
+            decoder->decoded = 1;
+            decoder->inputs_since_frame = 0;
+            if (!decoder->held->buf[0]) {
+                if (!hold_back(decoder, hw)) return 0;
+                av_frame_move_ref(decoder->held, hw);
+                continue;
+            }
+            FFSWAP(AVFrame *, decoder->held, decoder->vulkan);
+            return 0;
+        }
+        if (decoder->held->buf[0] && (ret == AVERROR_EOF ||
+            (ret == AVERROR(EAGAIN) && !hold_back(decoder, decoder->held)))) {
+            av_frame_move_ref(hw, decoder->held);
+            return 0;
+        }
+        return ret;
+    }
+}
+
 int prospero_avc_receive(ProsperoAvc *decoder, ProsperoAvcFrame *frame) {
     if (!decoder || !frame) return AVERROR(EINVAL);
     *frame = (ProsperoAvcFrame){0};
-    AVFrame *hw = decoder->vulkan;
-    int ret;
-    do {
-        ret = avcodec_receive_frame(decoder->codec, hw);
-    } while (skip_corrupt(decoder, ret));
+    int ret = receive_picture(decoder);
     if (ret != 0) return normalize_result(ret);
-    decoder->decoded = 1;
-    decoder->inputs_since_frame = 0;
+    AVFrame *hw = decoder->vulkan;
     if (hw->format != AV_PIX_FMT_VULKAN || !hw->hw_frames_ctx ||
         !valid_dimensions(hw->width, hw->height, decoder->format->max_width,
                           decoder->format->max_coded_height) ||
@@ -355,6 +386,7 @@ done:
 
 void prospero_avc_flush(ProsperoAvc *decoder) {
     if (!decoder) return;
+    av_frame_unref(decoder->held);
     av_frame_unref(decoder->vulkan);
     avcodec_flush_buffers(decoder->codec);
     decoder->inputs_since_frame = 0;
