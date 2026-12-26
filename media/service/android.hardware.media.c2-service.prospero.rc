@@ -8,3 +8,5 @@ service vendor.media.c2-prospero /vendor/bin/hw/android.hardware.media.c2-servic
     task_profiles ProcessCapacityHigh
     # The codec service has no writable shader cache directory.
     setenv MESA_SHADER_CACHE_DISABLE true
+    # Mesa hides Vulkan Video from other processes.
+    setenv MESA_VK_ANDROID_STRICT false

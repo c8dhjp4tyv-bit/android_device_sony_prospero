@@ -29,11 +29,8 @@ BOARD_MESA3D_USES_LIBDRM_UPSTREAM := true
 # Vulkan only: minigbm allocates buffers, so Mesa's GBM is not needed.
 BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
 # Vulkan Video for the Codec2 HAL: H.264/H.265 decode and encode, VP9 decode.
-# The strict Android allowlist hides every VK_KHR_video_* extension and caps
-# RADV at Vulkan 1.1. Without it RADV reports Vulkan 1.4 and the video
-# extensions, so CTS testVulkanBlockedExtensions is expected to fail.
+# Mesa hides it from apps, as the CDD requires.
 BOARD_MESA3D_MESON_ARGS += \
-    -Dandroid-strict=false \
     -Dvideo-codecs=h264dec,h264enc,h265dec,h265enc,vp9dec
 include $(MAINLINE_COMMON_PATH)/optional/mesa/board.mk
 include $(MAINLINE_COMMON_PATH)/optional/minigbm-upstream/board.mk
