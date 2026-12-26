@@ -242,14 +242,11 @@ private:
     }
 
     static C2R SetProfileLevel(bool, C2P<C2StreamProfileLevelInfo::input>& me) {
-        C2R result = C2R::Ok();
+        // Accept any level: many streams declare a higher one than they need.
         if (!me.F(me.v.profile).supportsNow(me.v.profile)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(me.F(me.v.profile)));
+            return C2SettingResultBuilder::BadValue(me.F(me.v.profile));
         }
-        if (!me.F(me.v.level).supportsNow(me.v.level)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(me.F(me.v.level)));
-        }
-        return result;
+        return C2R::Ok();
     }
 
     static C2R SetPictureSize(bool, const C2P<C2StreamPictureSizeInfo::output>& old,

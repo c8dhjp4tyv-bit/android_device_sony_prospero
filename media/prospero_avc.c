@@ -81,12 +81,10 @@ static enum AVPixelFormat choose_vulkan(AVCodecContext *context, const enum AVPi
                             context->sw_pix_fmt == AV_PIX_FMT_YUVJ420P;
     switch (context->codec_id) {
     case AV_CODEC_ID_H264:
-        if (!yuv420_8bit || context->level > 41) return AV_PIX_FMT_NONE;
+        if (!yuv420_8bit) return AV_PIX_FMT_NONE;
         break;
     case AV_CODEC_ID_HEVC:
-        // HEVC encodes general_level_idc as level times 30.
-        if (context->level > 150 ||
-            !((context->profile == AV_PROFILE_HEVC_MAIN && yuv420_8bit) ||
+        if (!((context->profile == AV_PROFILE_HEVC_MAIN && yuv420_8bit) ||
               (context->profile == AV_PROFILE_HEVC_MAIN_10 &&
                (yuv420_8bit || context->sw_pix_fmt == AV_PIX_FMT_YUV420P10LE)))) {
             return AV_PIX_FMT_NONE;
