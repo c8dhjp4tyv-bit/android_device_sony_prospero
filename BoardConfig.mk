@@ -94,6 +94,9 @@ BOARD_SUPER_PARTITION_GROUPS := prospero_dynamic_partitions
 BOARD_PROSPERO_DYNAMIC_PARTITIONS_PARTITION_LIST := system system_ext product vendor
 BOARD_PROSPERO_DYNAMIC_PARTITIONS_SIZE := 11270094848
 
+# Space for add-ons, such as Google apps, that are installed from recovery.
+include vendor/lineage/config/BoardConfigReservedSize.mk
+
 TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 TARGET_COPY_OUT_VENDOR := vendor
