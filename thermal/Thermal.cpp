@@ -77,12 +77,6 @@ ScopedAStatus illegalArgument(const char* message) {
     return ScopedAStatus::fromExceptionCodeWithMessage(EX_ILLEGAL_ARGUMENT, message);
 }
 
-template <typename R, typename C>
-bool isRegistered(const std::vector<R>& registrations, const std::shared_ptr<C>& callback) {
-    return std::any_of(registrations.begin(), registrations.end(),
-                       [&](const R& r) { return r.callback->asBinder() == callback->asBinder(); });
-}
-
 }  // namespace
 
 Thermal::Thermal() {
@@ -249,76 +243,58 @@ ScopedAStatus Thermal::getTemperatureThresholdsWithType(TemperatureType type,
     return ScopedAStatus::ok();
 }
 
-ScopedAStatus Thermal::addThermalCallback(const std::shared_ptr<IThermalChangedCallback>& callback,
-                                          std::optional<TemperatureType> type) {
+template <typename R, typename T>
+ScopedAStatus Thermal::addCallback(std::vector<R>& list, const std::shared_ptr<T>& callback,
+                                   decltype(R::type) type) {
     if (!callback) return illegalArgument("Invalid nullptr callback");
 
     std::lock_guard<std::mutex> lock(mutex_);
 
-    if (isRegistered(thermal_callbacks_, callback)) {
-        return illegalArgument("Callback already registered");
+    for (const R& r : list) {
+        if (r.callback->asBinder() == callback->asBinder()) {
+            return illegalArgument("Callback already registered");
+        }
     }
 
-    thermal_callbacks_.push_back({callback, type});
+    list.push_back({callback, type});
     return ScopedAStatus::ok();
+}
+
+template <typename R, typename T>
+ScopedAStatus Thermal::removeCallback(std::vector<R>& list, const std::shared_ptr<T>& callback) {
+    if (!callback) return illegalArgument("Invalid nullptr callback");
+
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    return std::erase_if(list,
+                         [&](const R& r) { return r.callback->asBinder() == callback->asBinder(); })
+                   ? ScopedAStatus::ok()
+                   : illegalArgument("Callback wasn't registered");
 }
 
 ScopedAStatus Thermal::registerThermalChangedCallback(
         const std::shared_ptr<IThermalChangedCallback>& callback) {
-    return addThermalCallback(callback, std::nullopt);
+    return addCallback(thermal_callbacks_, callback, std::nullopt);
 }
 
 ScopedAStatus Thermal::registerThermalChangedCallbackWithType(
         const std::shared_ptr<IThermalChangedCallback>& callback, TemperatureType type) {
-    return addThermalCallback(callback, type);
+    return addCallback(thermal_callbacks_, callback, type);
 }
 
 ScopedAStatus Thermal::unregisterThermalChangedCallback(
         const std::shared_ptr<IThermalChangedCallback>& callback) {
-    if (!callback) return illegalArgument("Invalid nullptr callback");
-
-    std::lock_guard<std::mutex> lock(mutex_);
-
-    if (!isRegistered(thermal_callbacks_, callback)) {
-        return illegalArgument("Callback wasn't registered");
-    }
-
-    std::erase_if(thermal_callbacks_, [&](const ThermalRegistration& r) {
-        return r.callback->asBinder() == callback->asBinder();
-    });
-
-    return ScopedAStatus::ok();
+    return removeCallback(thermal_callbacks_, callback);
 }
 
 ScopedAStatus Thermal::registerCoolingDeviceChangedCallbackWithType(
         const std::shared_ptr<ICoolingDeviceChangedCallback>& callback, CoolingType type) {
-    if (!callback) return illegalArgument("Invalid nullptr callback");
-
-    std::lock_guard<std::mutex> lock(mutex_);
-
-    if (isRegistered(cooling_callbacks_, callback)) {
-        return illegalArgument("Callback already registered");
-    }
-
-    cooling_callbacks_.push_back({callback, type});
-    return ScopedAStatus::ok();
+    return addCallback(cooling_callbacks_, callback, type);
 }
 
 ScopedAStatus Thermal::unregisterCoolingDeviceChangedCallback(
         const std::shared_ptr<ICoolingDeviceChangedCallback>& callback) {
-    if (!callback) return illegalArgument("Invalid nullptr callback");
-
-    std::lock_guard<std::mutex> lock(mutex_);
-
-    if (!isRegistered(cooling_callbacks_, callback)) {
-        return illegalArgument("Callback wasn't registered");
-    }
-
-    std::erase_if(cooling_callbacks_, [&](const CoolingRegistration& r) {
-        return r.callback->asBinder() == callback->asBinder();
-    });
-
-    return ScopedAStatus::ok();
+    return removeCallback(cooling_callbacks_, callback);
 }
 
 // The PS5 has no skin temperature sensor or forecasting model.

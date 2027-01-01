@@ -66,8 +66,11 @@ class Thermal : public BnThermal {
 
     Temperature readTemperature(const Sensor& sensor, bool throttled) const;
     CoolingDevice readFan();
-    ndk::ScopedAStatus addThermalCallback(const std::shared_ptr<IThermalChangedCallback>& callback,
-                                          std::optional<TemperatureType> type);
+    template <typename R, typename T>
+    ndk::ScopedAStatus addCallback(std::vector<R>& list, const std::shared_ptr<T>& callback,
+                                   decltype(R::type) type);
+    template <typename R, typename T>
+    ndk::ScopedAStatus removeCallback(std::vector<R>& list, const std::shared_ptr<T>& callback);
     void poll();
 
     std::vector<Sensor> sensors_;
