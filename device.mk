@@ -5,6 +5,9 @@
 
 LOCAL_PATH := device/sony/prospero
 
+# API level
+PRODUCT_SHIPPING_API_LEVEL := 37
+
 # Audio
 # Lineage's mainline audio HAL routes HDMI by its ALSA jack controls and
 # keeps a null speaker as the default output on an HDMI-only console.
