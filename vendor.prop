@@ -18,7 +18,6 @@ vendor.hwc.drm.legacy_hdr10=1
 
 # Graphics
 ro.hardware.egl=angle
-ro.hardware.hwcomposer=drm
 ro.hardware.vulkan=radeon
 ro.opengles.version=196610
 vendor.minigbm.generic_backend=dumb_generic
