@@ -23,15 +23,13 @@ TARGET_2ND_CPU_VARIANT := generic
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 
 # Graphics
-# Lineage's Mesa builds RADV through the mainline_common Mesa component;
-# GLES stays on ANGLE.
+# RADV from Mesa, OpenGL ES comes from ANGLE.
 BOARD_MESA3D_VULKAN_DRIVERS := amd
 # libdrm_amdgpu 2.4.133+ for the SMEM with NULL PRT workaround.
 BOARD_MESA3D_USES_LIBDRM_UPSTREAM := true
 # Vulkan only: minigbm allocates buffers, so Mesa's GBM is not needed.
 BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
-# Vulkan Video for the Codec2 HAL: H.264/H.265 decode and encode, VP9 decode.
-# Mesa hides it from apps, as the CDD requires.
+# Vulkan Video for the Codec2 HAL. Mesa hides it from apps, as the CDD requires.
 BOARD_MESA3D_MESON_ARGS += \
     -Dvideo-codecs=h264dec,h264enc,h265dec,h265enc,vp9dec
 MAINLINE_COMMON_DISABLE_COMMON_BOARD_DEFS := true
@@ -57,7 +55,7 @@ TARGET_KERNEL_CONFIG := prospero_defconfig
 TARGET_KERNEL_SOURCE := kernel/sony/prospero
 
 # Boot image
-# loader only supports boot image header versions 0 through 2.
+# The loader supports header versions 0 to 2.
 BOARD_BOOT_HEADER_VERSION := 1
 BOARD_MKBOOTIMG_ARGS += --header_version $(BOARD_BOOT_HEADER_VERSION)
 BOARD_BOOTIMAGE_PARTITION_SIZE := 134217728

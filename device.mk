@@ -41,10 +41,7 @@ PRODUCT_SHIPPING_API_LEVEL := 37
 $(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
 
 # Audio
-# Lineage's mainline audio HAL routes HDMI by its ALSA jack controls and
-# keeps a null speaker as the default output on an HDMI-only console.
-# The AOSP AIDL effects are not visible to other APEXes, so the effects
-# come from the legacy effect libraries behind the AIDL wrapper.
+# The AOSP AIDL effects are not visible to other APEXes, so use the legacy ones.
 TARGET_AUDIO_EFFECT_HAL := legacy
 TARGET_AUDIO_HAL := mainline
 
@@ -85,8 +82,6 @@ PRODUCT_PACKAGES += \
     libGLESv1_CM_angle \
     libGLESv2_angle
 
-# RADV from Lineage's Mesa (vulkan.radeon); EGL stays on ANGLE.
-# minigbm-upstream allocates linear dumb buffers.
 # mainline_common's option for ANGLE also declares the latest OpenGL ES dEQP level,
 # which the PS5 has not been tested for.
 TARGET_GRAPHICS_EGL := none
