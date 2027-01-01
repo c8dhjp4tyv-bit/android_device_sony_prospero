@@ -6,6 +6,7 @@
 #define ATRACE_TAG ATRACE_TAG_VIDEO
 
 #include "ProsperoDecoderComponent.h"
+#include "ProsperoParams.h"
 #include "prospero_decoder.h"
 
 #include <C2Buffer.h>
@@ -14,7 +15,6 @@
 #include <Codec2Mapper.h>
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
-#include <dlfcn.h>
 #include <log/log.h>
 #include <media/stagefright/foundation/ColorUtils.h>
 #include <system/graphics.h>
@@ -58,62 +58,6 @@ constexpr size_t kMaxPending = kOutputDelay + 3;
 constexpr unsigned kMaxSessions = 4;  // Per codec, matches the vendor media codec XML.
 std::array<std::atomic<unsigned>, 3> gActiveSessions{};
 
-// Only the decode worker touches this library, including when its dependencies are missing.
-// The service can still register, list components and answer interface queries in that case.
-class DecoderBackend {
-  public:
-    DecoderBackend() : handle_(dlopen("libprospero_decoder.so", RTLD_NOW | RTLD_LOCAL)) {
-        if (!handle_) {
-            ALOGE("Cannot load the Prospero decode backend: %s", dlerror());
-            return;
-        }
-
-        open = symbol<decltype(open)>("prospero_decoder_open");
-        close = symbol<decltype(close)>("prospero_decoder_close");
-        send = symbol<decltype(send)>("prospero_decoder_send");
-        inputDone = symbol<decltype(inputDone)>("prospero_decoder_input_done");
-        freeInput = symbol<decltype(freeInput)>("prospero_decoder_input_free");
-        drain = symbol<decltype(drain)>("prospero_decoder_drain");
-        receive = symbol<decltype(receive)>("prospero_decoder_receive");
-        flush = symbol<decltype(flush)>("prospero_decoder_flush");
-
-        if (!available()) ALOGE("Incomplete Prospero decode backend");
-    }
-
-    ~DecoderBackend() {
-        if (handle_) dlclose(handle_);
-    }
-
-    DecoderBackend(const DecoderBackend&) = delete;
-    DecoderBackend& operator=(const DecoderBackend&) = delete;
-
-    bool available() const {
-        return open && close && send && inputDone && freeInput && drain && receive && flush;
-    }
-
-    decltype(&prospero_decoder_open) open = nullptr;
-    decltype(&prospero_decoder_close) close = nullptr;
-    decltype(&prospero_decoder_send) send = nullptr;
-    decltype(&prospero_decoder_input_done) inputDone = nullptr;
-    decltype(&prospero_decoder_input_free) freeInput = nullptr;
-    decltype(&prospero_decoder_drain) drain = nullptr;
-    decltype(&prospero_decoder_receive) receive = nullptr;
-    decltype(&prospero_decoder_flush) flush = nullptr;
-
-  private:
-    template <typename T>
-    T symbol(const char* name) const {
-        return reinterpret_cast<T>(dlsym(handle_, name));
-    }
-
-    void* const handle_;
-};
-
-const DecoderBackend& backend() {
-    static const DecoderBackend api;
-    return api;
-}
-
 class DecoderParams final : public SimpleInterface<void>::BaseParams {
   public:
     DecoderParams(const std::shared_ptr<C2ReflectorHelper>& helper, const ProsperoDecoderInfo& info)
@@ -138,7 +82,7 @@ class DecoderParams final : public SimpleInterface<void>::BaseParams {
                                 {C2F(size_, width).inRange(kMinDimension, maxWidth(info.codec), 2),
                                  C2F(size_, height)
                                          .inRange(kMinDimension, maxHeight(info.codec), 2)})
-                        .withSetter(SetPictureSize)
+                        .withSetter(prospero::setPictureSize<C2StreamPictureSizeInfo::output>)
                         .build());
         if (info.codec == ProsperoDecoder::Hevc) {
             addParameter(
@@ -194,50 +138,17 @@ class DecoderParams final : public SimpleInterface<void>::BaseParams {
                              .build());
         addParameter(DefineParam(defaultColor_, C2_PARAMKEY_DEFAULT_COLOR_ASPECTS)
                              .withDefault(new C2StreamColorAspectsTuning::output(0u))
-                             .withFields({C2F(defaultColor_, range)
-                                                  .inRange(C2Color::RANGE_UNSPECIFIED,
-                                                           C2Color::RANGE_OTHER),
-                                          C2F(defaultColor_, primaries)
-                                                  .inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                           C2Color::PRIMARIES_OTHER),
-                                          C2F(defaultColor_, transfer)
-                                                  .inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                           C2Color::TRANSFER_OTHER),
-                                          C2F(defaultColor_, matrix)
-                                                  .inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                           C2Color::MATRIX_OTHER)})
-                             .withSetter(SetColor<C2StreamColorAspectsTuning::output>)
+                             .withFields(prospero::colorFields(defaultColor_))
+                             .withSetter(prospero::setColor<C2StreamColorAspectsTuning::output>)
                              .build());
         addParameter(DefineParam(codedColor_, C2_PARAMKEY_VUI_COLOR_ASPECTS)
                              .withDefault(new C2StreamColorAspectsInfo::input(0u))
-                             .withFields({C2F(codedColor_, range)
-                                                  .inRange(C2Color::RANGE_UNSPECIFIED,
-                                                           C2Color::RANGE_OTHER),
-                                          C2F(codedColor_, primaries)
-                                                  .inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                           C2Color::PRIMARIES_OTHER),
-                                          C2F(codedColor_, transfer)
-                                                  .inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                           C2Color::TRANSFER_OTHER),
-                                          C2F(codedColor_, matrix)
-                                                  .inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                           C2Color::MATRIX_OTHER)})
-                             .withSetter(SetColor<C2StreamColorAspectsInfo::input>)
+                             .withFields(prospero::colorFields(codedColor_))
+                             .withSetter(prospero::setColor<C2StreamColorAspectsInfo::input>)
                              .build());
         addParameter(DefineParam(color_, C2_PARAMKEY_COLOR_ASPECTS)
                              .withDefault(new C2StreamColorAspectsInfo::output(0u))
-                             .withFields({C2F(color_, range)
-                                                  .inRange(C2Color::RANGE_UNSPECIFIED,
-                                                           C2Color::RANGE_OTHER),
-                                          C2F(color_, primaries)
-                                                  .inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                           C2Color::PRIMARIES_OTHER),
-                                          C2F(color_, transfer)
-                                                  .inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                           C2Color::TRANSFER_OTHER),
-                                          C2F(color_, matrix)
-                                                  .inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                           C2Color::MATRIX_OTHER)})
+                             .withFields(prospero::colorFields(color_))
                              .withSetter(MergeColor, defaultColor_, codedColor_)
                              .build());
     }
@@ -281,15 +192,6 @@ class DecoderParams final : public SimpleInterface<void>::BaseParams {
                              .build());
     }
 
-    template <typename T>
-    static C2R SetColor(bool, C2P<T>& me) {
-        return me.F(me.v.range)
-                .validatePossible(me.v.range)
-                .plus(me.F(me.v.primaries).validatePossible(me.v.primaries))
-                .plus(me.F(me.v.transfer).validatePossible(me.v.transfer))
-                .plus(me.F(me.v.matrix).validatePossible(me.v.matrix));
-    }
-
     static C2R MergeColor(bool, C2P<C2StreamColorAspectsInfo::output>& me,
                           const C2P<C2StreamColorAspectsTuning::output>& def,
                           const C2P<C2StreamColorAspectsInfo::input>& coded) {
@@ -306,20 +208,6 @@ class DecoderParams final : public SimpleInterface<void>::BaseParams {
             return C2SettingResultBuilder::BadValue(me.F(me.v.profile));
         }
         return C2R::Ok();
-    }
-
-    static C2R SetPictureSize(bool, const C2P<C2StreamPictureSizeInfo::output>& old,
-                              C2P<C2StreamPictureSizeInfo::output>& next) {
-        C2R result = C2R::Ok();
-        if (!next.F(next.v.width).supportsAtAll(next.v.width)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(next.F(next.v.width)));
-            next.set().width = old.v.width;
-        }
-        if (!next.F(next.v.height).supportsAtAll(next.v.height)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(next.F(next.v.height)));
-            next.set().height = old.v.height;
-        }
-        return result;
     }
 
     std::shared_ptr<C2PortActualDelayTuning::output> delay_;
@@ -440,7 +328,7 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
     }
     c2_status_t onFlush_sm() override {
         if (failed_) closeDecoder();
-        if (decoder_) backend().flush(decoder_.get());
+        if (decoder_) prospero_decoder_flush(decoder_.get());
         trackedInputs_.clear();
         pending_.clear();  // SimpleC2Component returns pending work to the caller of flush.
         resetOutputInfo();
@@ -535,8 +423,9 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
             ProsperoInput* input = nullptr;
             auto send = [&]() {
                 ATRACE_NAME("ProsperoVideo/submit");
-                return backend().send(decoder_.get(), bytes, size, id,
-                                      info_.codec != ProsperoDecoder::Vp9 ? &input : nullptr);
+                return prospero_decoder_send(
+                        decoder_.get(), bytes, size, id,
+                        info_.codec != ProsperoDecoder::Vp9 ? &input : nullptr);
             };
             bool backendEos = false;
             int rc = send();
@@ -553,7 +442,7 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
                 return;
             }
             pending_.insert(id);
-            if (input) trackedInputs_.emplace(id, InputToken(input, backend().freeInput));
+            if (input) trackedInputs_.emplace(id, InputToken(input));
             c2_status_t status = collect(&work, pool, &backendEos);
             if (status != C2_OK || backendEos) {
                 fail(work.get(), status != C2_OK ? status : C2_CORRUPTED);
@@ -595,15 +484,13 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
     }
 
     c2_status_t openDecoder() {
-        const auto& api = backend();
-        if (!api.available()) return C2_NO_INIT;
         ProsperoDecoderContext* instance = nullptr;
         const auto codec = info_.codec == ProsperoDecoder::Hevc  ? PROSPERO_CODEC_HEVC
                            : info_.codec == ProsperoDecoder::Vp9 ? PROSPERO_CODEC_VP9
                                                                  : PROSPERO_CODEC_AVC;
-        int rc = api.open(&instance, codec, 0, 0, csd_.data(), csd_.size());
+        int rc = prospero_decoder_open(&instance, codec, csd_.data(), csd_.size());
         if (rc != PROSPERO_DECODER_OK) return backendError(rc);
-        decoder_ = decltype(decoder_)(instance, api.close);
+        decoder_.reset(instance);
         return C2_OK;
     }
 
@@ -659,7 +546,7 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
         // H.264 open GOP leading pictures after a seek, or the second field of
         // a frame. Do not age out reordered pictures by guessing.
         for (auto it = trackedInputs_.begin(); it != trackedInputs_.end();) {
-            if (!eof && !backend().inputDone(it->second.get())) {
+            if (!eof && !prospero_decoder_input_done(it->second.get())) {
                 ++it;
                 continue;
             }
@@ -820,7 +707,7 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
             int rc;
             {
                 ATRACE_NAME("ProsperoVideo/receive-and-download");
-                rc = backend().receive(decoder_.get(), &frame);
+                rc = prospero_decoder_receive(decoder_.get(), &frame);
             }
             if (rc == PROSPERO_DECODER_AGAIN) {
                 if (info_.codec == ProsperoDecoder::Vp9 && current) {
@@ -935,12 +822,12 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
     c2_status_t finishStream(const std::unique_ptr<C2Work>* current,
                              const std::shared_ptr<C2BlockPool>& pool) {
         if (!decoder_) return C2_OK;
-        int rc = backend().drain(decoder_.get());
+        int rc = prospero_decoder_drain(decoder_.get());
         bool backendEos = false;
         if (rc == PROSPERO_DECODER_AGAIN) {
             c2_status_t status = collect(current, pool, &backendEos);
             if (status != C2_OK || backendEos) return status != C2_OK ? status : C2_CORRUPTED;
-            rc = backend().drain(decoder_.get());
+            rc = prospero_decoder_drain(decoder_.get());
         }
         if (rc != PROSPERO_DECODER_OK) return backendError(rc);
         c2_status_t status = collect(current, pool, &backendEos, /*draining=*/true);
@@ -948,12 +835,18 @@ class ProsperoDecoderComponent final : public SimpleC2Component {
         return backendEos && pending_.empty() ? C2_OK : C2_CORRUPTED;
     }
 
-    using InputToken = std::unique_ptr<ProsperoInput, decltype(&prospero_decoder_input_free)>;
+    template <auto F>
+    struct Deleter {
+        template <typename T>
+        void operator()(T* value) const {
+            F(value);
+        }
+    };
+    using InputToken = std::unique_ptr<ProsperoInput, Deleter<prospero_decoder_input_free>>;
     const ProsperoDecoderInfo info_;
     std::atomic<unsigned>& sessions_;
     std::atomic_bool reserved_{false};
-    std::unique_ptr<ProsperoDecoderContext, decltype(&prospero_decoder_close)> decoder_{nullptr,
-                                                                                        nullptr};
+    std::unique_ptr<ProsperoDecoderContext, Deleter<prospero_decoder_close>> decoder_;
     std::vector<uint8_t> csd_;
     std::unordered_set<uint64_t> pending_;
     std::unordered_map<uint64_t, InputToken> trackedInputs_;

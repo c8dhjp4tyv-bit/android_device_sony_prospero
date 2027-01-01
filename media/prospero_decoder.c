@@ -166,18 +166,15 @@ static int valid_dimensions(int width, int height, int max_width, int max_height
            !(height & 1);
 }
 
-int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec codec, int width,
-                          int height, const uint8_t* extradata, size_t extradata_size) {
+int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec codec,
+                          const uint8_t* extradata, size_t extradata_size) {
     if (!decoder) return AVERROR(EINVAL);
     *decoder = NULL;
     if ((unsigned)codec >= sizeof(formats_by_codec) / sizeof(formats_by_codec[0]))
         return AVERROR(EINVAL);
     const DecodeFormat* format = &formats_by_codec[codec];
-    if (((width || height) &&
-         !valid_dimensions(width, height, format->max_width, format->max_height)) ||
-        (extradata_size && !extradata) || extradata_size > PROSPERO_DECODER_MAX_CSD) {
+    if ((extradata_size && !extradata) || extradata_size > PROSPERO_DECODER_MAX_CSD)
         return AVERROR(EINVAL);
-    }
     const AVCodec* implementation = avcodec_find_decoder(format->id);
     if (!implementation) return AVERROR_DECODER_NOT_FOUND;
     int has_vulkan = 0;
@@ -203,8 +200,6 @@ int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec c
     int ret = AVERROR(ENOMEM);
     if (!s->codec || !s->vulkan || !s->held || !s->download) goto fail;
 
-    s->codec->width = width;
-    s->codec->height = height;
     s->codec->thread_count = 1;
     s->codec->opaque = s;
     // Apply the crop to the downloaded picture, not to the Vulkan frame descriptor.

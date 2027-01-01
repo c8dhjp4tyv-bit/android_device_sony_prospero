@@ -140,7 +140,6 @@ int main() {
     android::SetUpMinijail(kSeccomp, kExtendedSeccomp);
     ABinderProcess_setThreadPoolMaxThreadCount(kBinderThreads);
     ABinderProcess_startThreadPool();
-    // Defer FFmpeg and GPU initialization to avoid blocking boot.
     auto binderStore = ::ndk::SharedRefBase::make<c2aidl::utils::ComponentStore>(
             std::make_shared<ProsperoStore>());
     const std::string name = std::string(c2aidl::IComponentStore::descriptor) + "/" + kInstance;

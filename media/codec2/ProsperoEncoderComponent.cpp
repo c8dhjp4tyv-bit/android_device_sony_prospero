@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 #include "ProsperoEncoderComponent.h"
+#include "ProsperoParams.h"
 #include "prospero_encoder.h"
 
 #include <C2Config.h>
@@ -10,7 +11,6 @@
 #include <Codec2Mapper.h>
 #include <SimpleC2Component.h>
 #include <SimpleC2Interface.h>
-#include <dlfcn.h>
 #include <log/log.h>
 #include <system/graphics.h>
 
@@ -73,52 +73,6 @@ const char* nameFor(bool hevc) {
     return hevc ? kProsperoHevcEncoderName : kProsperoAvcEncoderName;
 }
 
-class EncoderBackend {
-  public:
-    EncoderBackend() : handle_(dlopen("libprospero_encoder.so", RTLD_NOW | RTLD_LOCAL)) {
-        if (!handle_) {
-            ALOGE("Could not load Prospero encoder backend: %s", dlerror());
-            return;
-        }
-        open = symbol<decltype(open)>("prospero_encoder_open");
-        configure = symbol<decltype(configure)>("prospero_encoder_configure");
-        close = symbol<decltype(close)>("prospero_encoder_close");
-        send = symbol<decltype(send)>("prospero_encoder_send");
-        receive = symbol<decltype(receive)>("prospero_encoder_receive");
-        headers = symbol<decltype(headers)>("prospero_encoder_headers");
-    }
-
-    ~EncoderBackend() {
-        if (handle_) dlclose(handle_);
-    }
-
-    EncoderBackend(const EncoderBackend&) = delete;
-    EncoderBackend& operator=(const EncoderBackend&) = delete;
-
-    bool available() const { return open && configure && close && send && receive && headers; }
-
-    decltype(&prospero_encoder_open) open = nullptr;
-    decltype(&prospero_encoder_configure) configure = nullptr;
-    decltype(&prospero_encoder_close) close = nullptr;
-    decltype(&prospero_encoder_send) send = nullptr;
-    decltype(&prospero_encoder_receive) receive = nullptr;
-    decltype(&prospero_encoder_headers) headers = nullptr;
-
-  private:
-    template <typename T>
-    T symbol(const char* name) const {
-        return reinterpret_cast<T>(dlsym(handle_, name));
-    }
-
-    void* const handle_;
-};
-
-const EncoderBackend& backend() {
-    // Only reached while processing video, never via a component or interface factory.
-    static const EncoderBackend instance;
-    return instance;
-}
-
 class EncoderParams final : public SimpleInterface<void>::BaseParams {
   public:
     EncoderParams(bool hevc, const std::shared_ptr<C2ReflectorHelper>& reflector)
@@ -158,7 +112,7 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
                         .withFields(
                                 {C2F(size_, width).inRange(minWidth, PROSPERO_ENCODE_MAX_WIDTH, 2),
                                  C2F(size_, height).inRange(128, PROSPERO_ENCODE_MAX_HEIGHT, 2)})
-                        .withSetter(SizeSetter)
+                        .withSetter(prospero::setPictureSize<C2StreamPictureSizeInfo::input>)
                         .build());
         addParameter(
                 DefineParam(frameRate_, C2_PARAMKEY_FRAME_RATE)
@@ -210,19 +164,8 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
                              .withDefault(new C2StreamColorAspectsInfo::input(
                                      0u, C2Color::RANGE_UNSPECIFIED, C2Color::PRIMARIES_UNSPECIFIED,
                                      C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
-                             .withFields({C2F(color_, range)
-                                                  .inRange(C2Color::RANGE_UNSPECIFIED,
-                                                           C2Color::RANGE_OTHER),
-                                          C2F(color_, primaries)
-                                                  .inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                           C2Color::PRIMARIES_OTHER),
-                                          C2F(color_, transfer)
-                                                  .inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                           C2Color::TRANSFER_OTHER),
-                                          C2F(color_, matrix)
-                                                  .inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                           C2Color::MATRIX_OTHER)})
-                             .withSetter(ColorSetter)
+                             .withFields(prospero::colorFields(color_))
+                             .withSetter(prospero::setColor<C2StreamColorAspectsInfo::input>)
                              .build());
         addParameter(
                 DefineParam(codedColor_, C2_PARAMKEY_VUI_COLOR_ASPECTS)
@@ -302,28 +245,6 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
             default:
                 return PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE;
         }
-    }
-
-    static C2R SizeSetter(bool, const C2P<C2StreamPictureSizeInfo::input>& old,
-                          C2P<C2StreamPictureSizeInfo::input>& me) {
-        C2R result = C2R::Ok();
-        if (!me.F(me.v.width).supportsAtAll(me.v.width)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(me.F(me.v.width)));
-            me.set().width = old.v.width;
-        }
-        if (!me.F(me.v.height).supportsAtAll(me.v.height)) {
-            result = result.plus(C2SettingResultBuilder::BadValue(me.F(me.v.height)));
-            me.set().height = old.v.height;
-        }
-        return result;
-    }
-
-    static C2R ColorSetter(bool, C2P<C2StreamColorAspectsInfo::input>& me) {
-        return me.F(me.v.range)
-                .validatePossible(me.v.range)
-                .plus(me.F(me.v.primaries).validatePossible(me.v.primaries))
-                .plus(me.F(me.v.transfer).validatePossible(me.v.transfer))
-                .plus(me.F(me.v.matrix).validatePossible(me.v.matrix));
     }
 
     static C2R CodedColorSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
@@ -527,14 +448,13 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
 
     c2_status_t ensureEncoder(const ProsperoEncodeConfig& config,
                               const std::shared_ptr<C2BlockPool>& pool) {
-        if (!backend().available()) return C2_NO_INIT;
         if (active_ == config) return C2_OK;
         int result;
         if (!encoder_) {
             ProsperoEncoder* instance = nullptr;
-            result = backend().open(&instance, &config);
+            result = prospero_encoder_open(&instance, &config);
             if (result != PROSPERO_ENCODE_OK) return backendError(result);
-            encoder_ = decltype(encoder_)(instance, backend().close);
+            encoder_.reset(instance);
         } else {
             // FFmpeg does not expose live Vulkan bitrate updates. Drain old work before
             // reconfiguring on the same device; the new IDR carries its parameter sets.
@@ -542,7 +462,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
                 c2_status_t status = drainEncoder(nullptr, pool, false);
                 if (status != C2_OK) return status;
             }
-            result = backend().configure(encoder_.get(), &config);
+            result = prospero_encoder_configure(encoder_.get(), &config);
             if (result != PROSPERO_ENCODE_OK) return backendError(result);
         }
         active_ = config;
@@ -617,8 +537,8 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         const uint64_t id = work->input.ordinal.frameIndex.peekull();
         if (pending_.size() >= kMaxPending || pending_.count(id)) return C2_CORRUPTED;
         const auto send = [&] {
-            return backend().send(encoder_.get(), nv12_.data(),
-                                  work->input.ordinal.timestamp.peekll(), id, sync);
+            return prospero_encoder_send(encoder_.get(), nv12_.data(),
+                                         work->input.ordinal.timestamp.peekll(), id, sync);
         };
         bool eof = false;
         int result = send();
@@ -647,7 +567,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         *eof = false;
         for (;;) {
             ProsperoEncodedPacket packet{};
-            const int rc = backend().receive(encoder_.get(), &packet);
+            const int rc = prospero_encoder_receive(encoder_.get(), &packet);
             if (rc == PROSPERO_ENCODE_AGAIN) return C2_OK;
             if (rc == PROSPERO_ENCODE_END) {
                 *eof = true;
@@ -673,7 +593,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
             if (!headerSent_) {
                 const uint8_t* data = nullptr;
                 size_t size = 0;
-                const int result = backend().headers(encoder_.get(), &data, &size);
+                const int result = prospero_encoder_headers(encoder_.get(), &data, &size);
                 if (result != PROSPERO_ENCODE_OK) return backendError(result);
                 csd = C2StreamInitDataInfo::output::AllocUnique(size, 0u);
                 if (!csd) return C2_NO_MEMORY;
@@ -703,7 +623,9 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
     c2_status_t drainEncoder(const std::unique_ptr<C2Work>* current,
                              const std::shared_ptr<C2BlockPool>& pool, bool eosOnLast) {
         if (!encoder_ || !active_) return C2_OK;
-        const auto sendEos = [&] { return backend().send(encoder_.get(), nullptr, 0, 0, false); };
+        const auto sendEos = [&] {
+            return prospero_encoder_send(encoder_.get(), nullptr, 0, 0, false);
+        };
         bool eof = false;
         int rc = sendEos();
         if (rc == PROSPERO_ENCODE_AGAIN) {
@@ -743,7 +665,10 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
     const std::shared_ptr<EncoderParams> params_;
     std::atomic_bool& inUse_;
     std::atomic_bool reserved_{false};
-    std::unique_ptr<ProsperoEncoder, decltype(&prospero_encoder_close)> encoder_{nullptr, nullptr};
+    struct Close {
+        void operator()(ProsperoEncoder* encoder) const { prospero_encoder_close(encoder); }
+    };
+    std::unique_ptr<ProsperoEncoder, Close> encoder_;
     std::optional<ProsperoEncodeConfig> active_;
     std::unordered_set<uint64_t> pending_;
     std::vector<uint8_t> nv12_;

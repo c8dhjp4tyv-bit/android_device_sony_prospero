@@ -39,7 +39,6 @@ static void android_av_log(void* ctx, int level, const char* format, va_list arg
     }
 }
 
-/* The Codec2 service keeps this backend loaded for the process lifetime. */
 static void install_av_log(void) {
     av_log_set_callback(android_av_log);
 }

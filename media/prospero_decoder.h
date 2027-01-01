@@ -48,13 +48,11 @@ typedef struct ProsperoHdrStaticInfo {
     float max_fall;
 } ProsperoHdrStaticInfo;
 
-/* Nonnegative return values are above; negative values are FFmpeg errors.
- * Calls for the same decoder must be serialized. Strides are in bytes. */
 typedef struct ProsperoVideoFrame {
     int width;
     int height;
     ProsperoVideoPixelFormat pixel_format;
-    int stride_y;
+    int stride_y; /* in bytes */
     int stride_uv;
     const uint8_t* y;
     const uint8_t* uv;
@@ -64,24 +62,23 @@ typedef struct ProsperoVideoFrame {
     int color_matrix;
     int color_range;
     ProsperoHdrStaticInfo hdr_static;
-    /* Caller-supplied packet identity, preserved across frame reordering. */
-    uint64_t work_id;
+    uint64_t work_id; /* of the input that the picture comes from */
 } ProsperoVideoFrame;
 
-/* width/height and codec configuration may be omitted (0/0 and NULL/0) for
- * Annex B streams with in-band parameter sets. AVCC extradata is optional
- * for Annex B and required when submitting length-prefixed access units. */
-/* HEVC accepts Annex B or hvcC configuration. VP9 accepts complete samples,
- * including superframes, and does not require configuration out of band. */
-int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec codec, int width,
-                          int height, const uint8_t* extradata, size_t extradata_size);
+/* Functions return a PROSPERO_DECODER_ value or a negative FFmpeg error. Calls for the same
+ * decoder must be serialized.
+ *
+ * Input is Annex B, length-prefixed with AVCC or hvcC extradata, or VP9 samples including
+ * superframes. Extradata is optional otherwise. */
+int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec codec,
+                          const uint8_t* extradata, size_t extradata_size);
 void prospero_decoder_close(ProsperoDecoderContext* decoder);
 
-/* Submits one complete access unit, copying its bytes. If it returns AGAIN,
- * receive available frames before resubmitting the same packet. Corrupt data
- * is skipped: it is not an error unless nothing decodes for a long time. */
-/* When requested, a successful submission returns a caller-owned packet token.
- * Once only the caller retains it, no picture can still be emitted for it. */
+/* Copies and submits one access unit. After AGAIN, receive pictures and submit it again. Corrupt
+ * data is skipped, unless nothing decodes for a long time.
+ *
+ * |input| is optional. It returns a token that the caller has to free. Once input_done() is true,
+ * no more pictures come from this access unit. */
 int prospero_decoder_send(ProsperoDecoderContext* decoder, const uint8_t* data, size_t size,
                           uint64_t work_id, ProsperoInput** input);
 int prospero_decoder_input_done(const ProsperoInput* input);

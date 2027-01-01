@@ -3,16 +3,11 @@
 
 cc_binary {
     name: "android.hardware.media.c2-service.prospero",
-    vendor: true,
-    compile_multilib: "64",
-    enabled: false,
-    arch: {
-        x86_64: {
-            enabled: true,
-        },
-    },
+    defaults: [
+        "libcodec2-aidl-V2-defaults",
+        "prospero_ffmpeg_defaults",
+    ],
     relative_install_path: "hw",
-    defaults: ["libcodec2-aidl-V2-defaults"],
     srcs: ["ProsperoCodec2Service.cpp"],
     static_libs: [
         "libcodec2_prospero_decoder_component",
@@ -23,25 +18,16 @@ cc_binary {
         "libbase",
         "libcodec2_soft_common",
         "libcutils",
-        "libdl",
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
     ],
-    // Install the backends without making them startup linker dependencies.
     required: [
         "android.hardware.media.c2-default-seccomp_policy",
-        "libprospero_decoder",
-        "libprospero_encoder",
         "prospero_codec2_seccomp_policy",
         "prospero_media_codecs",
     ],
     init_rc: ["android.hardware.media.c2-service.prospero.rc"],
     vintf_fragments: ["manifest_media_c2_prospero.xml"],
-    cflags: [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-    ],
 }
 
 prebuilt_etc {
