@@ -8,6 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "prospero_video.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -15,16 +17,7 @@ extern "C" {
 typedef struct ProsperoDecoderContext ProsperoDecoderContext;
 typedef struct AVBufferRef ProsperoInput;
 
-typedef enum ProsperoVideoCodec {
-    PROSPERO_CODEC_AVC,
-    PROSPERO_CODEC_HEVC,
-    PROSPERO_CODEC_VP9,
-} ProsperoVideoCodec;
-
 enum {
-    PROSPERO_DECODER_OK = 0,
-    PROSPERO_DECODER_AGAIN = 1,
-    PROSPERO_DECODER_END = 2,
     PROSPERO_AVC_MAX_WIDTH = 1920,
     PROSPERO_AVC_MAX_HEIGHT = 1080,
     PROSPERO_VIDEO_4K_MAX_WIDTH = 4096,
@@ -65,8 +58,7 @@ typedef struct ProsperoVideoFrame {
     uint64_t work_id; /* of the input that the picture comes from */
 } ProsperoVideoFrame;
 
-/* Functions return a PROSPERO_DECODER_ value or a negative FFmpeg error. Calls for the same
- * decoder must be serialized.
+/* Calls for the same decoder must be serialized.
  *
  * Input is Annex B, length-prefixed with AVCC or hvcC extradata, or VP9 samples including
  * superframes. Extradata is optional otherwise. */

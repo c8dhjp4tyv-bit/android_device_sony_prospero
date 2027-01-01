@@ -7,29 +7,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "prospero_video.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct ProsperoEncoder ProsperoEncoder;
 
-typedef enum {
-    PROSPERO_ENCODE_AVC,
-    PROSPERO_ENCODE_HEVC,
-} ProsperoEncodeCodec;
-
-typedef enum {
-    PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE,
-    PROSPERO_ENCODE_AVC_BASELINE,
-    PROSPERO_ENCODE_AVC_MAIN,
-    PROSPERO_ENCODE_AVC_HIGH,
-    PROSPERO_ENCODE_HEVC_MAIN,
-} ProsperoEncodeProfile;
-
 enum {
-    PROSPERO_ENCODE_OK,
-    PROSPERO_ENCODE_AGAIN,
-    PROSPERO_ENCODE_END,
     PROSPERO_ENCODE_MAX_WIDTH = 1920,
     PROSPERO_ENCODE_MAX_HEIGHT = 1088,
     PROSPERO_ENCODE_MAX_FPS = 30,
@@ -39,8 +25,8 @@ enum {
 };
 
 typedef struct ProsperoEncodeConfig {
-    ProsperoEncodeCodec codec;
-    ProsperoEncodeProfile profile;
+    ProsperoVideoCodec codec;
+    int profile; /* AV_PROFILE_ */
     int level_idc;
     int width;
     int height;
@@ -65,8 +51,8 @@ typedef struct {
     int sync;
 } ProsperoEncodedPacket;
 
-static inline int prospero_encoder_coded_width(ProsperoEncodeCodec codec, int width) {
-    const int alignment = codec == PROSPERO_ENCODE_AVC ? 16 : 64;
+static inline int prospero_encoder_coded_width(ProsperoVideoCodec codec, int width) {
+    const int alignment = codec == PROSPERO_CODEC_AVC ? 16 : 64;
     return (width + alignment - 1) & -alignment;
 }
 

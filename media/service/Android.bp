@@ -9,10 +9,7 @@ cc_binary {
     ],
     relative_install_path: "hw",
     srcs: ["ProsperoCodec2Service.cpp"],
-    static_libs: [
-        "libcodec2_prospero_decoder_component",
-        "libcodec2_prospero_encoder_component",
-    ],
+    static_libs: ["libcodec2_prospero"],
     shared_libs: [
         "libavservices_minijail",
         "libbase",

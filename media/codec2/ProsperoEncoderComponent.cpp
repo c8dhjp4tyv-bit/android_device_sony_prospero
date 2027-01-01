@@ -2,8 +2,8 @@
  * SPDX-FileCopyrightText: The LineageOS Project
  * SPDX-License-Identifier: Apache-2.0
  */
-#include "ProsperoEncoderComponent.h"
-#include "ProsperoParams.h"
+#include "ProsperoCommon.h"
+#include "ProsperoComponents.h"
 #include "prospero_encoder.h"
 
 #include <C2Config.h>
@@ -13,6 +13,10 @@
 #include <SimpleC2Interface.h>
 #include <log/log.h>
 #include <system/graphics.h>
+
+extern "C" {
+#include <libavcodec/defs.h>
+}
 
 #include <algorithm>
 #include <atomic>
@@ -28,8 +32,7 @@ namespace android {
 namespace {
 
 constexpr size_t kMaxPending = 8;
-std::atomic_bool gAvcInUse{false};
-std::atomic_bool gHevcInUse{false};
+std::atomic<unsigned> gActiveSessions[std::size(kProsperoEncoders)];
 
 struct Level {
     C2Config::level_t c2;
@@ -69,16 +72,14 @@ uint32_t levelBitrate(const Level& level, C2Config::profile_t profile) {
     return level.maxKbps * (profile == PROFILE_AVC_HIGH ? 1250 : 1000);
 }
 
-const char* nameFor(bool hevc) {
-    return hevc ? kProsperoHevcEncoderName : kProsperoAvcEncoderName;
-}
-
 class EncoderParams final : public SimpleInterface<void>::BaseParams {
   public:
-    EncoderParams(bool hevc, const std::shared_ptr<C2ReflectorHelper>& reflector)
-        : BaseParams(reflector, nameFor(hevc), C2Component::KIND_ENCODER, C2Component::DOMAIN_VIDEO,
-                     hevc ? "video/hevc" : "video/avc"),
-          hevc_(hevc) {
+    EncoderParams(const std::shared_ptr<C2ReflectorHelper>& reflector,
+                  const ProsperoCodecInfo& info)
+        : BaseParams(reflector, info.name, C2Component::KIND_ENCODER, C2Component::DOMAIN_VIDEO,
+                     info.mediaType),
+          codec_(info.codec) {
+        const bool hevc = codec_ == PROSPERO_CODEC_HEVC;
         setDerivedInstance(this);
         noPrivateBuffers();
         noInputReferences();
@@ -196,8 +197,9 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
 
     Settings snapshot() const {
         auto guard = lock();
-        const auto levels = hevc_ ? kHevcLevels : kAvcLevels;
-        const auto count = hevc_ ? std::size(kHevcLevels) : std::size(kAvcLevels);
+        const bool hevc = codec_ == PROSPERO_CODEC_HEVC;
+        const auto levels = hevc ? kHevcLevels : kAvcLevels;
+        const auto count = hevc ? std::size(kHevcLevels) : std::size(kAvcLevels);
         const auto* level = std::find_if(levels, levels + count, [&](const Level& candidate) {
             return candidate.c2 == profileLevel_->level;
         });
@@ -222,28 +224,27 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
         bool fullRange;
         ColorUtils::convertCodecColorAspectsToIsoAspects(aspects, &primaries, &transfer, &matrix,
                                                          &fullRange);
-        return {{hevc_ ? PROSPERO_ENCODE_HEVC : PROSPERO_ENCODE_AVC, profileFor(profile),
-                 level->idc, static_cast<int>(size_->width), static_cast<int>(size_->height),
-                 frameRate_->value, static_cast<int>(bitrate), static_cast<int>(peak), cbr, gop,
-                 primaries, transfer, matrix, fullRange},
+        return {{codec_, profileFor(profile), level->idc, static_cast<int>(size_->width),
+                 static_cast<int>(size_->height), frameRate_->value, static_cast<int>(bitrate),
+                 static_cast<int>(peak), cbr, gop, primaries, transfer, matrix, fullRange},
                 codedColor_->matrix,
                 codedColor_->range,
                 syncRequest_->value == C2_TRUE};
     }
 
   private:
-    static ProsperoEncodeProfile profileFor(C2Config::profile_t profile) {
+    static int profileFor(C2Config::profile_t profile) {
         switch (profile) {
             case PROFILE_HEVC_MAIN:
-                return PROSPERO_ENCODE_HEVC_MAIN;
+                return AV_PROFILE_HEVC_MAIN;
             case PROFILE_AVC_MAIN:
-                return PROSPERO_ENCODE_AVC_MAIN;
+                return AV_PROFILE_H264_MAIN;
             case PROFILE_AVC_HIGH:
-                return PROSPERO_ENCODE_AVC_HIGH;
+                return AV_PROFILE_H264_HIGH;
             case PROFILE_AVC_BASELINE:
-                return PROSPERO_ENCODE_AVC_BASELINE;
+                return AV_PROFILE_H264_BASELINE;
             default:
-                return PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE;
+                return AV_PROFILE_H264_CONSTRAINED_BASELINE;
         }
     }
 
@@ -264,20 +265,20 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
 
     static C2R AvcProfileLevelSetter(bool, ProfileLevel& me, const Size& size, const Rate& rate,
                                      const Bitrate& bitrate) {
-        return SetLevel(kAvcLevels, PROSPERO_ENCODE_AVC, me, size, rate, bitrate);
+        return SetLevel(kAvcLevels, PROSPERO_CODEC_AVC, me, size, rate, bitrate);
     }
     static C2R HevcProfileLevelSetter(bool, ProfileLevel& me, const Size& size, const Rate& rate,
                                       const Bitrate& bitrate) {
-        return SetLevel(kHevcLevels, PROSPERO_ENCODE_HEVC, me, size, rate, bitrate);
+        return SetLevel(kHevcLevels, PROSPERO_CODEC_HEVC, me, size, rate, bitrate);
     }
 
     template <size_t N>
-    static C2R SetLevel(const Level (&levels)[N], ProsperoEncodeCodec codec, ProfileLevel& me,
+    static C2R SetLevel(const Level (&levels)[N], ProsperoVideoCodec codec, ProfileLevel& me,
                         const Size& size, const Rate& rate, const Bitrate& bitrate) {
         if (!me.F(me.v.profile).supportsAtAll(me.v.profile)) {
             return C2SettingResultBuilder::BadValue(me.F(me.v.profile));
         }
-        const uint32_t unit = codec == PROSPERO_ENCODE_AVC ? 16 : 1;
+        const uint32_t unit = codec == PROSPERO_CODEC_AVC ? 16 : 1;
         const uint32_t w = prospero_encoder_coded_width(codec, size.v.width) / unit;
         const uint32_t h = prospero_encoder_coded_height(size.v.height) / unit;
         const auto fits = [&](const Level& level) {
@@ -297,7 +298,7 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
         return C2SettingResultBuilder::BadValue(me.F(me.v.level));
     }
 
-    const bool hevc_;
+    const ProsperoVideoCodec codec_;
     std::shared_ptr<C2StreamUsageTuning::input> usage_;
     std::shared_ptr<C2ComponentAttributesSetting> attributes_;
     std::shared_ptr<C2StreamPixelFormatInfo::input> pixelFormat_;
@@ -314,25 +315,18 @@ class EncoderParams final : public SimpleInterface<void>::BaseParams {
 
 class ProsperoEncoderComponent final : public SimpleC2Component {
   public:
-    ProsperoEncoderComponent(bool hevc, c2_node_id_t id,
+    ProsperoEncoderComponent(const ProsperoCodecInfo& info, c2_node_id_t id,
                              const std::shared_ptr<EncoderParams>& params)
         : SimpleC2Component(
-                  std::make_shared<SimpleInterface<EncoderParams>>(nameFor(hevc), id, params)),
+                  std::make_shared<SimpleInterface<EncoderParams>>(info.name, id, params)),
           params_(params),
-          inUse_(hevc ? gHevcInUse : gAvcInUse) {}
-    ~ProsperoEncoderComponent() override {
-        closeEncoder();
-        releaseSlot();
-    }
+          session_(gActiveSessions[info.codec], 1) {}
 
     c2_status_t start() override {
-        if (reserved_.exchange(true)) return C2_BAD_STATE;
-        if (inUse_.exchange(true)) {
-            reserved_ = false;
-            return C2_NO_MEMORY;
-        }
-        const c2_status_t status = SimpleC2Component::start();
-        if (status != C2_OK) releaseSlot();
+        c2_status_t status = session_.acquire();
+        if (status != C2_OK) return status;
+        status = SimpleC2Component::start();
+        if (status != C2_OK) session_.release();
         return status;
     }
 
@@ -345,7 +339,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
     void onReset() override { onRelease(); }
     void onRelease() override {
         onFlush_sm();
-        releaseSlot();
+        session_.release();
         std::vector<uint8_t>().swap(nv12_);
         std::vector<uint8_t>().swap(rgbConversion_);
     }
@@ -453,7 +447,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         if (!encoder_) {
             ProsperoEncoder* instance = nullptr;
             result = prospero_encoder_open(&instance, &config);
-            if (result != PROSPERO_ENCODE_OK) return backendError(result);
+            if (result != PROSPERO_OK) return backendError(result);
             encoder_.reset(instance);
         } else {
             // FFmpeg does not expose live Vulkan bitrate updates. Drain old work before
@@ -463,7 +457,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
                 if (status != C2_OK) return status;
             }
             result = prospero_encoder_configure(encoder_.get(), &config);
-            if (result != PROSPERO_ENCODE_OK) return backendError(result);
+            if (result != PROSPERO_OK) return backendError(result);
         }
         active_ = config;
         return C2_OK;
@@ -472,10 +466,6 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
     void closeEncoder() {
         active_.reset();
         encoder_.reset();
-    }
-
-    void releaseSlot() {
-        if (reserved_.exchange(false)) inUse_ = false;
     }
 
     c2_status_t copyInput(const C2ConstGraphicBlock& block,
@@ -542,13 +532,13 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         };
         bool eof = false;
         int result = send();
-        if (result == PROSPERO_ENCODE_AGAIN) {
+        if (result == PROSPERO_AGAIN) {
             c2_status_t status = collect(&work, pool, false, &eof);
             if (status != C2_OK) return status;
             if (eof) return C2_CORRUPTED;
             result = send();
         }
-        if (result != PROSPERO_ENCODE_OK) return backendError(result);
+        if (result != PROSPERO_OK) return backendError(result);
         pending_.insert(id);
         if (sync) {
             // AV_PICTURE_TYPE_I is a forced IDR in FFmpeg's hardware encoder.
@@ -568,12 +558,12 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         for (;;) {
             ProsperoEncodedPacket packet{};
             const int rc = prospero_encoder_receive(encoder_.get(), &packet);
-            if (rc == PROSPERO_ENCODE_AGAIN) return C2_OK;
-            if (rc == PROSPERO_ENCODE_END) {
+            if (rc == PROSPERO_AGAIN) return C2_OK;
+            if (rc == PROSPERO_END) {
                 *eof = true;
                 return C2_OK;
             }
-            if (rc != PROSPERO_ENCODE_OK) return backendError(rc);
+            if (rc != PROSPERO_OK) return backendError(rc);
             if (pending_.count(packet.work_id) != 1) return C2_CORRUPTED;
             std::shared_ptr<C2LinearBlock> block;
             c2_status_t status = pool->fetchLinearBlock(
@@ -594,7 +584,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
                 const uint8_t* data = nullptr;
                 size_t size = 0;
                 const int result = prospero_encoder_headers(encoder_.get(), &data, &size);
-                if (result != PROSPERO_ENCODE_OK) return backendError(result);
+                if (result != PROSPERO_OK) return backendError(result);
                 csd = C2StreamInitDataInfo::output::AllocUnique(size, 0u);
                 if (!csd) return C2_NO_MEMORY;
                 std::memcpy(csd->m.value, data, size);
@@ -628,12 +618,12 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
         };
         bool eof = false;
         int rc = sendEos();
-        if (rc == PROSPERO_ENCODE_AGAIN) {
+        if (rc == PROSPERO_AGAIN) {
             const c2_status_t status = collect(current, pool, eosOnLast, &eof);
             if (status != C2_OK) return status;
             rc = sendEos();
         }
-        if (rc != PROSPERO_ENCODE_OK && rc != PROSPERO_ENCODE_END) return backendError(rc);
+        if (rc != PROSPERO_OK && rc != PROSPERO_END) return backendError(rc);
         const c2_status_t status = collect(current, pool, eosOnLast, &eof);
         if (status != C2_OK) return status;
         return eof && pending_.empty() ? C2_OK : C2_CORRUPTED;
@@ -663,8 +653,7 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
     }
 
     const std::shared_ptr<EncoderParams> params_;
-    std::atomic_bool& inUse_;
-    std::atomic_bool reserved_{false};
+    prospero::Session session_;
     struct Close {
         void operator()(ProsperoEncoder* encoder) const { prospero_encoder_close(encoder); }
     };
@@ -681,15 +670,17 @@ class ProsperoEncoderComponent final : public SimpleC2Component {
 }  // namespace
 
 std::shared_ptr<C2Component> makeProsperoEncoderComponent(
-        bool hevc, c2_node_id_t id, const std::shared_ptr<C2ReflectorHelper>& reflector) {
+        const ProsperoCodecInfo& info, c2_node_id_t id,
+        const std::shared_ptr<C2ReflectorHelper>& reflector) {
     return std::make_shared<ProsperoEncoderComponent>(
-            hevc, id, std::make_shared<EncoderParams>(hevc, reflector));
+            info, id, std::make_shared<EncoderParams>(reflector, info));
 }
 
 std::shared_ptr<C2ComponentInterface> makeProsperoEncoderInterface(
-        bool hevc, c2_node_id_t id, const std::shared_ptr<C2ReflectorHelper>& reflector) {
+        const ProsperoCodecInfo& info, c2_node_id_t id,
+        const std::shared_ptr<C2ReflectorHelper>& reflector) {
     return std::make_shared<SimpleInterface<EncoderParams>>(
-            nameFor(hevc), id, std::make_shared<EncoderParams>(hevc, reflector));
+            info.name, id, std::make_shared<EncoderParams>(reflector, info));
 }
 
 }  // namespace android

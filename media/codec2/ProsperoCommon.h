@@ -4,14 +4,39 @@
  */
 #pragma once
 
+#include <C2Component.h>
 #include <C2Config.h>
 #include <util/C2InterfaceHelper.h>
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
-// Parameter parts that the decoders and encoders share.
 namespace android::prospero {
+
+// One of the |max| components of a codec that can run at the same time. Taken in start() rather
+// than at the first picture, so that the framework can reclaim one from another app.
+class Session {
+  public:
+    Session(std::atomic<unsigned>& used, unsigned max) : used_(used), max_(max) {}
+    ~Session() { release(); }
+
+    c2_status_t acquire() {
+        if (held_.exchange(true)) return C2_BAD_STATE;
+        if (used_.fetch_add(1) < max_) return C2_OK;
+        release();
+        return C2_NO_MEMORY;
+    }
+
+    void release() {
+        if (held_.exchange(false)) used_.fetch_sub(1);
+    }
+
+  private:
+    std::atomic<unsigned>& used_;
+    const unsigned max_;
+    std::atomic_bool held_{false};
+};
 
 template <typename T>
 using C2P = C2InterfaceHelper::C2P<T>;

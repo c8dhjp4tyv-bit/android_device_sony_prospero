@@ -53,71 +53,18 @@ static int vulkan_failure(const char* operation, int result) {
     return result;
 }
 
-static int normalize_result(int result) {
-    if (result == AVERROR(EAGAIN)) return PROSPERO_ENCODE_AGAIN;
-    if (result == AVERROR_EOF) return PROSPERO_ENCODE_END;
-    return result;
-}
-
-static int av_profile(ProsperoEncodeProfile profile) {
-    switch (profile) {
-        case PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE:
-            return AV_PROFILE_H264_CONSTRAINED_BASELINE;
-        case PROSPERO_ENCODE_AVC_BASELINE:
-            return AV_PROFILE_H264_BASELINE;
-        case PROSPERO_ENCODE_AVC_MAIN:
-            return AV_PROFILE_H264_MAIN;
-        case PROSPERO_ENCODE_AVC_HIGH:
-            return AV_PROFILE_H264_HIGH;
-        case PROSPERO_ENCODE_HEVC_MAIN:
-            return AV_PROFILE_HEVC_MAIN;
-    }
-    return AV_PROFILE_UNKNOWN;
-}
-
-static int open_device(AVBufferRef** device, ProsperoEncodeCodec codec) {
-    pthread_once(&log_once, install_av_log);
-    int result = av_hwdevice_ctx_create(device, AV_HWDEVICE_TYPE_VULKAN, NULL, NULL, 0);
-    if (result < 0) return vulkan_failure("av_hwdevice_ctx_create", result);
-    const AVHWDeviceContext* hw = (const AVHWDeviceContext*)(*device)->data;
-    const AVVulkanDeviceContext* vk = hw->hwctx;
-    VkPhysicalDeviceDriverProperties driver = {
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
-    };
-    VkPhysicalDeviceProperties2 props = {
-            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-            .pNext = &driver,
-    };
-    vkGetPhysicalDeviceProperties2(vk->phys_dev, &props);
-    if (props.properties.vendorID != 0x1002 || props.properties.deviceID != 0x13db ||
-        driver.driverID != VK_DRIVER_ID_MESA_RADV) {
-        return AVERROR(ENODEV);
-    }
-    const VkVideoCodecOperationFlagBitsKHR op =
-            codec == PROSPERO_ENCODE_AVC ? VK_VIDEO_CODEC_OPERATION_ENCODE_H264_BIT_KHR
-                                         : VK_VIDEO_CODEC_OPERATION_ENCODE_H265_BIT_KHR;
-    for (int i = 0; i < vk->nb_qf; ++i) {
-        if ((vk->qf[i].flags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR) && (vk->qf[i].video_caps & op)) {
-            return 0;
-        }
-    }
-    return vulkan_failure("No Vulkan Video encode queue for codec", AVERROR(ENOSYS));
-}
-
 int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c) {
-    if (!s || !c || (c->codec != PROSPERO_ENCODE_AVC && c->codec != PROSPERO_ENCODE_HEVC) ||
-        c->width < (c->codec == PROSPERO_ENCODE_AVC ? 128 : 144) || c->height < 128 ||
+    if (!s || !c || (c->codec != PROSPERO_CODEC_AVC && c->codec != PROSPERO_CODEC_HEVC) ||
+        c->width < (c->codec == PROSPERO_CODEC_AVC ? 128 : 144) || c->height < 128 ||
         c->width > PROSPERO_ENCODE_MAX_WIDTH || c->height > PROSPERO_ENCODE_MAX_HEIGHT ||
         ((c->width | c->height) & 1) || !isfinite(c->frame_rate) || c->frame_rate < 1.0 ||
         c->frame_rate > PROSPERO_ENCODE_MAX_FPS || c->bitrate < PROSPERO_ENCODE_MIN_BITRATE ||
         c->peak_bitrate < c->bitrate || c->peak_bitrate > PROSPERO_ENCODE_MAX_BITRATE ||
-        c->gop_size < 1 || c->gop_size > PROSPERO_ENCODE_MAX_GOP ||
-        ((c->codec == PROSPERO_ENCODE_HEVC) != (c->profile == PROSPERO_ENCODE_HEVC_MAIN)) ||
-        av_profile(c->profile) == AV_PROFILE_UNKNOWN) {
+        c->gop_size < 1 || c->gop_size > PROSPERO_ENCODE_MAX_GOP) {
         return AVERROR(EINVAL);
     }
     const AVCodec* encoder = avcodec_find_encoder_by_name(
-            c->codec == PROSPERO_ENCODE_AVC ? "h264_vulkan" : "hevc_vulkan");
+            c->codec == PROSPERO_CODEC_AVC ? "h264_vulkan" : "hevc_vulkan");
     if (!encoder || !(encoder->capabilities & AV_CODEC_CAP_HARDWARE)) {
         return AVERROR_ENCODER_NOT_FOUND;
     }
@@ -138,7 +85,7 @@ int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c
     av->gop_size = c->gop_size;
     av->max_b_frames = 0;
     av->refs = 1;
-    av->profile = av_profile(c->profile);
+    av->profile = c->profile;
     av->level = c->level_idc;
     av->color_primaries = c->primaries;
     av->color_trc = c->transfer;
@@ -172,7 +119,7 @@ int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c
     s->upload->width = frames->width;
     s->upload->height = frames->height;
     s->upload->linesize[0] = s->upload->linesize[1] = frames->width;
-    return PROSPERO_ENCODE_OK;
+    return PROSPERO_OK;
 }
 
 int prospero_encoder_open(ProsperoEncoder** encoder, const ProsperoEncodeConfig* config) {
@@ -185,12 +132,19 @@ int prospero_encoder_open(ProsperoEncoder** encoder, const ProsperoEncodeConfig*
     s->packet = av_packet_alloc();
     int result = AVERROR(ENOMEM);
     if (!s->upload || !s->picture || !s->packet) goto fail;
-    result = open_device(&s->device, config->codec);
-    if (result < 0) goto fail;
+    pthread_once(&log_once, install_av_log);
+    result = prospero_video_open_device(&s->device,
+                                        config->codec == PROSPERO_CODEC_AVC
+                                                ? VK_VIDEO_CODEC_OPERATION_ENCODE_H264_BIT_KHR
+                                                : VK_VIDEO_CODEC_OPERATION_ENCODE_H265_BIT_KHR);
+    if (result < 0) {
+        vulkan_failure("opening the encoder", result);
+        goto fail;
+    }
     result = prospero_encoder_configure(s, config);
     if (result < 0) goto fail;
     *encoder = s;
-    return PROSPERO_ENCODE_OK;
+    return PROSPERO_OK;
 
 fail:
     prospero_encoder_close(s);
@@ -209,7 +163,7 @@ void prospero_encoder_close(ProsperoEncoder* s) {
 
 int prospero_encoder_send(ProsperoEncoder* s, const uint8_t* nv12, int64_t pts_us, uint64_t work_id,
                           int sync) {
-    if (!nv12) return normalize_result(avcodec_send_frame(s->codec, NULL));
+    if (!nv12) return prospero_video_result(avcodec_send_frame(s->codec, NULL));
 
     AVFrame* picture = s->picture;
     int result = av_hwframe_get_buffer(s->codec->hw_frames_ctx, picture, 0);
@@ -235,12 +189,12 @@ int prospero_encoder_send(ProsperoEncoder* s, const uint8_t* nv12, int64_t pts_u
 
 done:
     av_frame_unref(picture);
-    return normalize_result(result);
+    return prospero_video_result(result);
 }
 
 int prospero_encoder_receive(ProsperoEncoder* s, ProsperoEncodedPacket* packet) {
     int result = avcodec_receive_packet(s->codec, s->packet);
-    if (result < 0) return normalize_result(result);
+    if (result < 0) return prospero_video_result(result);
     const AVPacket* av = s->packet;
     if (!av->opaque_ref || av->opaque_ref->size != sizeof(packet->work_id) || av->size <= 0) {
         return AVERROR_INVALIDDATA;
@@ -249,12 +203,12 @@ int prospero_encoder_receive(ProsperoEncoder* s, ProsperoEncodedPacket* packet) 
     packet->size = av->size;
     memcpy(&packet->work_id, av->opaque_ref->data, sizeof(packet->work_id));
     packet->sync = !!(av->flags & AV_PKT_FLAG_KEY);
-    return PROSPERO_ENCODE_OK;
+    return PROSPERO_OK;
 }
 
 int prospero_encoder_headers(ProsperoEncoder* s, const uint8_t** data, size_t* size) {
     if (!s->codec->extradata || s->codec->extradata_size <= 0) return AVERROR_INVALIDDATA;
     *data = s->codec->extradata;
     *size = s->codec->extradata_size;
-    return PROSPERO_ENCODE_OK;
+    return PROSPERO_OK;
 }

@@ -29,36 +29,27 @@ cc_defaults {
     ],
 }
 
-cc_defaults {
-    name: "prospero_codec2_defaults",
+cc_library_static {
+    name: "libcodec2_prospero",
     defaults: [
         "libcodec2-impl-defaults",
         "prospero_ffmpeg_defaults",
     ],
-    export_include_dirs: ["codec2"],
-    local_include_dirs: ["."],
+    export_include_dirs: [
+        ".",
+        "codec2",
+    ],
     header_libs: ["libnativewindow_headers"],
     shared_libs: [
         "libcodec2_soft_common",
         "libsfplugin_ccodec_utils",
         "libstagefright_foundation",
     ],
-}
-
-cc_library_static {
-    name: "libcodec2_prospero_decoder_component",
-    defaults: ["prospero_codec2_defaults"],
     srcs: [
         "codec2/ProsperoDecoderComponent.cpp",
-        "prospero_decoder.c",
-    ],
-}
-
-cc_library_static {
-    name: "libcodec2_prospero_encoder_component",
-    defaults: ["prospero_codec2_defaults"],
-    srcs: [
         "codec2/ProsperoEncoderComponent.cpp",
+        "prospero_decoder.c",
         "prospero_encoder.c",
+        "prospero_video.c",
     ],
 }
