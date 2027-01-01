@@ -12,8 +12,8 @@ TARGET_CPU_ABI := x86_64
 TARGET_CPU_VARIANT := generic
 
 TARGET_2ND_ARCH := x86
-# x86_64 is built for prescott, where clang r596125 miscompiles RADV's shader
-# compiler and the GPU hangs.
+# The x86_64 variant builds 32-bit code for prescott and its post-RA scheduler,
+# which reorders some loads wrongly in clang r596125 (llvm/llvm-project#166744).
 TARGET_2ND_ARCH_VARIANT := sandybridge
 TARGET_2ND_CPU_ABI := x86
 TARGET_2ND_CPU_VARIANT := generic
