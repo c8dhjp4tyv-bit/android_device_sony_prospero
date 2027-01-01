@@ -59,11 +59,19 @@ class ProsperoRecoveryUI : public EthernetRecoveryUI {
     size_t AskOverMenu(const std::vector<std::string>& headers,
                        const std::vector<std::string>& items,
                        const std::function<int(int, bool)>& key_handler) {
-        auto menu = std::move(menu_);
+        std::unique_ptr<Menu> menu;
+        {
+            // UpdateAddresses() may be drawing it.
+            std::lock_guard<std::mutex> lock(updateMutex);
+            menu = std::move(menu_);
+        }
         const size_t chosen = ShowMenu(headers, items, 0, true, key_handler, false);
         // Keys that were meant for the question must not reach the menu.
         FlushKeys();
-        menu_ = std::move(menu);
+        {
+            std::lock_guard<std::mutex> lock(updateMutex);
+            menu_ = std::move(menu);
+        }
         Redraw();
         return chosen;
     }
