@@ -4,6 +4,7 @@
 #
 
 DEVICE_PATH := device/sony/prospero
+MAINLINE_COMMON_PATH := device/mainline/common
 
 # Architecture
 TARGET_ARCH := x86_64
@@ -24,7 +25,6 @@ DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 # Graphics
 # Lineage's Mesa builds RADV through the mainline_common Mesa component;
 # GLES stays on ANGLE.
-MAINLINE_COMMON_PATH ?= device/mainline/common
 BOARD_MESA3D_VULKAN_DRIVERS := amd
 # libdrm_amdgpu 2.4.133+ for the SMEM with NULL PRT workaround.
 BOARD_MESA3D_USES_LIBDRM_UPSTREAM := true
@@ -34,8 +34,8 @@ BOARD_MESA3D_MESON_ARGS += -Dgbm=disabled
 # Mesa hides it from apps, as the CDD requires.
 BOARD_MESA3D_MESON_ARGS += \
     -Dvideo-codecs=h264dec,h264enc,h265dec,h265enc,vp9dec
-include $(MAINLINE_COMMON_PATH)/optional/mesa/board.mk
-include $(MAINLINE_COMMON_PATH)/optional/minigbm-upstream/board.mk
+MAINLINE_COMMON_DISABLE_COMMON_BOARD_DEFS := true
+include $(MAINLINE_COMMON_PATH)/BoardConfigMainlineCommon.mk
 # P010 and RGB10 dumb buffers for HEVC Main 10 and HDR10 output.
 $(call soong_config_set_string_list,minigbm_upstream,cflags,\
     $(call soong_config_get,minigbm_upstream,cflags) -DDUMB_DRIVER_10BIT_FORMATS)
@@ -71,7 +71,6 @@ BOARD_USES_RECOVERY_AS_BOOT := true
 TARGET_RECOVERY_FSTAB_GENRULE := prospero_fstab_usb_gen
 TARGET_RECOVERY_PIXEL_FORMAT := BGRX_8888
 TARGET_RECOVERY_UI_LIB := //$(DEVICE_PATH):librecovery_ui_prospero
-include $(MAINLINE_COMMON_PATH)/optional/recovery-ethernet-dhcp/board.mk
 
 # Metadata
 BOARD_USES_METADATA_PARTITION := true
@@ -106,8 +105,12 @@ TARGET_COPY_OUT_PRODUCT := product
 TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 TARGET_COPY_OUT_VENDOR := vendor
 
+# Properties
+TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
+TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
+TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
+
 # SELinux
-include $(MAINLINE_COMMON_PATH)/optional/tv-hdmi-cec-hal_baylibre/board.mk
 BOARD_VENDOR_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy/vendor \
     $(MAINLINE_COMMON_PATH)/sepolicy/vendor

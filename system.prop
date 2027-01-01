@@ -1,0 +1,9 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# HDMI-CEC
+ro.hdmi.cec_device_types=playback_device
+# Do not hold a wakelock while active source; the power button wakes the PS5.
+persist.sys.hdmi.keep_awake=false

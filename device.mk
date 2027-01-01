@@ -18,10 +18,10 @@ AB_OTA_POSTINSTALL_CONFIG += \
     FILESYSTEM_TYPE_system=ext4 \
     POSTINSTALL_OPTIONAL_system=true
 
+TARGET_BOOT_HAL := default
+
 PRODUCT_PACKAGES += \
-    android.hardware.boot-service.default_recovery \
     bootctl \
-    com.android.hardware.boot \
     otapreopt_script \
     snapuserd.recovery \
     snapuserd_ramdisk \
@@ -47,58 +47,35 @@ $(call inherit-product, frameworks/native/build/phone-xhdpi-2048-dalvik-heap.mk)
 # come from the legacy effect libraries behind the AIDL wrapper.
 TARGET_AUDIO_EFFECT_HAL := legacy
 TARGET_AUDIO_HAL := mainline
-include $(MAINLINE_COMMON_PATH)/optional/audio-hal_mainline/product.mk
-include $(MAINLINE_COMMON_PATH)/optional/audio-effect-hal_legacy/product.mk
 
 # Bluetooth
 TARGET_BLUETOOTH_HAL := default-aidl
-include $(MAINLINE_COMMON_PATH)/optional/bluetooth-hal_default-aidl/product.mk
 
 PRODUCT_PACKAGES += \
     android.hardware.bluetooth_le.prebuilt.xml
-
-PRODUCT_PRODUCT_PROPERTIES += \
-    bluetooth.profile.a2dp.source.enabled=true \
-    bluetooth.profile.avrcp.target.enabled=true \
-    bluetooth.profile.hid.host.enabled=true
-
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.bluetooth.a2dp_offload.supported=false
 
 # Codec2
 PRODUCT_PACKAGES += \
     android.hardware.media.c2-service.prospero
 
-PRODUCT_VENDOR_PROPERTIES += \
-    media.c2.hal.selection=aidl
-
 # Display
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/display/ps5-display-config.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/displayconfig/default.xml
-
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.sf.lcd_density=213 \
-    ro.surface_flinger.game_default_frame_rate_override=0 \
-    ro.surface_flinger.has_HDR_display=true \
-    ro.surface_flinger.has_wide_color_display=true
 
 # Firmware
 PRODUCT_PACKAGES += \
     linux_firmware_mt7921 \
     linux_firmware_mt7921-bt \
     prospero_vcn_firmware \
-    prospero_vcn_firmware_ramdisk
-
-PRODUCT_COPY_FILES += \
-    external/wireless-regdb/regulatory.db:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db \
-    external/wireless-regdb/regulatory.db.p7s:$(TARGET_COPY_OUT_VENDOR)/firmware/regulatory.db.p7s
+    prospero_vcn_firmware_ramdisk \
+    wireless-regdb
 
 # Built-in drivers need firmware before /vendor is mounted.
 PS5_RAMDISK_FIRMWARE := $(TARGET_COPY_OUT_RECOVERY)/root/lib/firmware
 
 PRODUCT_COPY_FILES += \
-    external/wireless-regdb/regulatory.db:$(PS5_RAMDISK_FIRMWARE)/regulatory.db \
-    external/wireless-regdb/regulatory.db.p7s:$(PS5_RAMDISK_FIRMWARE)/regulatory.db.p7s \
+    external/linux-firmware-mainline/wireless-regdb/regulatory.db:$(PS5_RAMDISK_FIRMWARE)/regulatory.db \
+    external/linux-firmware-mainline/wireless-regdb/regulatory.db.p7s:$(PS5_RAMDISK_FIRMWARE)/regulatory.db.p7s \
     $(foreach f,$(wildcard vendor/sony/prospero/proprietary/vendor/firmware/amdgpu/*.bin), \
         $(f):$(PS5_RAMDISK_FIRMWARE)/amdgpu/$(notdir $(f)))
 
@@ -110,47 +87,25 @@ PRODUCT_PACKAGES += \
 
 # RADV from Lineage's Mesa (vulkan.radeon); EGL stays on ANGLE.
 # minigbm-upstream allocates linear dumb buffers.
-TARGET_GRAPHICS_EGL := angle
+# mainline_common's option for ANGLE also declares the latest OpenGL ES dEQP level,
+# which the PS5 has not been tested for.
+TARGET_GRAPHICS_EGL := none
 TARGET_GRAPHICS_VULKAN := mesa
 TARGET_GRAPHICS_ALLOCATOR_HAL := minigbm-upstream
 TARGET_MINIGBM_PLATFORM := generic
-include $(MAINLINE_COMMON_PATH)/optional/mesa/product.mk
-include $(MAINLINE_COMMON_PATH)/optional/minigbm-upstream/product.mk
 
-# drm_hwcomposer-upstream, with the boot display mode and legacy HDR10 opt-ins.
 TARGET_GRAPHICS_COMPOSER_HAL := drm_hwcomposer
-include $(MAINLINE_COMMON_PATH)/optional/drm_hwcomposer/product.mk
-PRODUCT_VENDOR_PROPERTIES += \
-    vendor.hwc.drm.boot_mode_enabled=1 \
-    vendor.hwc.drm.legacy_hdr10=1
 
 PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.vulkan.compute-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.compute.xml \
     frameworks/native/data/etc/android.hardware.vulkan.level-0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.level.xml \
     frameworks/native/data/etc/android.hardware.vulkan.version-1_4.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.vulkan.version.xml
 
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.hardware.egl=angle \
-    ro.hardware.hwcomposer=drm \
-    ro.hardware.vulkan=radeon \
-    ro.opengles.version=196610 \
-    vendor.minigbm.generic_backend=dumb_generic
-
 # HDMI-CEC
-# The PS5 acts as an HDMI playback device.
-PRODUCT_SYSTEM_PROPERTIES += \
-    ro.hdmi.cec_device_types=playback_device
-
-# Do not hold a wakelock while active source; the power button wakes the PS5.
-PRODUCT_SYSTEM_PROPERTIES += \
-    persist.sys.hdmi.keep_awake=false
-
 TARGET_TV_HDMI_CEC_HAL := baylibre
-include $(MAINLINE_COMMON_PATH)/optional/tv-hdmi-cec-hal_baylibre/product.mk
 
 # Health
 TARGET_HEALTH_HAL := batteryless
-include $(MAINLINE_COMMON_PATH)/optional/health-hal_batteryless/product.mk
 
 # Init
 PRODUCT_COPY_FILES += \
@@ -169,13 +124,14 @@ PRODUCT_PACKAGES += \
     Ps5SettingsProviderOverlay
 
 # Power
+TARGET_POWER_HAL := none
+
 PRODUCT_PACKAGES += \
     android.hardware.power-service.prospero
 
 # Recovery
 # The USB ports only work in host mode, so ADB needs the network.
 TARGET_ENABLE_RECOVERY_ETHERNET_DHCP := true
-include $(MAINLINE_COMMON_PATH)/optional/recovery-ethernet-dhcp/product.mk
 
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/init.recovery.ps5.rc:$(TARGET_COPY_OUT_RECOVERY)/root/init.recovery.ps5.rc
@@ -185,13 +141,6 @@ PRODUCT_COPY_FILES += \
 TARGET_GATEKEEPER_HAL := software-aidl
 TARGET_KEYMINT_HAL_DEFAULT_INSIDE_APEX := false
 TARGET_SECURITY_KEYMINT_HAL := default
-include $(MAINLINE_COMMON_PATH)/optional/gatekeeper-hal_software-aidl/product.mk
-include $(MAINLINE_COMMON_PATH)/optional/keymint-hal_default/product.mk
-
-# Soong namespaces
-PRODUCT_SOONG_NAMESPACES += \
-    $(MAINLINE_COMMON_PATH) \
-    hardware/mainline/common
 
 # Thermal
 PRODUCT_PACKAGES += \
@@ -205,10 +154,14 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml
 
 # USB
+TARGET_SUPPORTS_USB_ACCESSORY_MODE := false
+
 PRODUCT_PACKAGES += \
     android.hardware.usb.host.prebuilt.xml
 
 # Wi-Fi
+TARGET_HOSTAPD_AND_WPA_SUPPLICANT_FORM := none
+
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/wifi/init.prospero.wifi.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.prospero.wifi.rc \
     $(LOCAL_PATH)/wifi/init.prospero.wifi-modules.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.prospero.wifi-modules.rc \
@@ -219,8 +172,16 @@ PRODUCT_PACKAGES += \
     android.hardware.wifi.prebuilt.xml \
     wpa_supplicant
 
-PRODUCT_VENDOR_PROPERTIES += \
-    wifi.direct.interface=p2p-dev-wlan0
+# Not needed: no vibrator and sensors, and the power HAL handles the indicator light
+TARGET_HAS_VIBRATOR := false
+TARGET_LIGHT_HAL := none
+TARGET_MEMTRACK_HAL := none
+TARGET_SENSORS_HAL := none
+
+# Inherit from mainline/common, after the options above
+MAINLINE_COMMON_DISABLE_COMMON_PRODUCT_DEFS := true
+TARGET_USES_MAINLINE_COMMON_AB_DEFS := false
+include $(MAINLINE_COMMON_PATH)/mainline_common.mk
 
 # Inherit proprietary files
 $(call inherit-product-if-exists, vendor/sony/prospero/prospero-vendor.mk)

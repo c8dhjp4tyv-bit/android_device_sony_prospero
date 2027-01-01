@@ -1,0 +1,28 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Bluetooth
+ro.bluetooth.a2dp_offload.supported=false
+
+# Display
+ro.sf.lcd_density=213
+ro.surface_flinger.game_default_frame_rate_override=0
+ro.surface_flinger.has_HDR_display=true
+ro.surface_flinger.has_wide_color_display=true
+vendor.hwc.drm.boot_mode_enabled=1
+vendor.hwc.drm.legacy_hdr10=1
+
+# Graphics
+ro.hardware.egl=angle
+ro.hardware.hwcomposer=drm
+ro.hardware.vulkan=radeon
+ro.opengles.version=196610
+vendor.minigbm.generic_backend=dumb_generic
+
+# Media
+media.c2.hal.selection=aidl
+
+# Wi-Fi
+wifi.direct.interface=p2p-dev-wlan0
