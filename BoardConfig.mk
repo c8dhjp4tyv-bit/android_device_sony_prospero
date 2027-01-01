@@ -43,8 +43,10 @@ $(call soong_config_set_string_list,minigbm_upstream,cflags,\
 # Kernel
 # idle=halt is what the community's PS5 Linux images use.
 BOARD_KERNEL_CMDLINE := \
-    console=tty0 \
+    console=ttynull \
     idle=halt \
+    quiet \
+    vt.global_cursor_default=0 \
     firmware_class.path=/vendor/firmware \
     androidboot.hardware=ps5 \
     androidboot.selinux=enforcing \
