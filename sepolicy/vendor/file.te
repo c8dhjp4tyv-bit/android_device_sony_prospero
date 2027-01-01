@@ -1,0 +1,10 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# InputReader controls the DualSense LEDs directly.
+type vendor_sysfs_controller_leds, fs_type, sysfs_type;
+
+# USB devices
+type vendor_sysfs_usb, fs_type, sysfs_type;

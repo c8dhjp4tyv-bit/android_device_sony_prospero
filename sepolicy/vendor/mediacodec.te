@@ -5,3 +5,6 @@
 
 # Apps share the codec's message queues as memfds. Mirrors mediaswcodec.te.
 allow mediacodec appdomain:memfd_file { getattr read write map };
+
+# ART looks these up in every process; the codec service doesn't need them.
+dontaudit mediacodec zygote_config_prop:file r_file_perms;

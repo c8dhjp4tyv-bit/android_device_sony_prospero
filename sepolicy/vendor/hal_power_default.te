@@ -1,0 +1,7 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Ask init to show the sleep indicator.
+set_prop(hal_power_default, vendor_indicator_prop)

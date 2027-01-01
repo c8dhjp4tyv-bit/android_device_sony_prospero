@@ -1,0 +1,7 @@
+#
+# SPDX-FileCopyrightText: The LineageOS Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Select the backend of minigbm-upstream.
+set_prop(vendor_init, vendor_minigbm_prop)
