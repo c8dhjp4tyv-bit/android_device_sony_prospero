@@ -16,6 +16,10 @@
         "target_path": "external/open-vcn"
     },
     {
+        "repository": "android_hardware_baylibre_hdmi",
+        "target_path": "hardware/baylibre/hdmi"
+    },
+    {
         "repository": "android_kernel_sony_prospero",
         "target_path": "kernel/sony/prospero"
     },

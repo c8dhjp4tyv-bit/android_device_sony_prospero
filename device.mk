@@ -104,11 +104,8 @@ PRODUCT_SYSTEM_PROPERTIES += \
 PRODUCT_SYSTEM_PROPERTIES += \
     persist.sys.hdmi.keep_awake=false
 
-PRODUCT_COPY_FILES += \
-    frameworks/native/data/etc/android.hardware.hdmi.cec.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.hdmi.cec.xml
-
-PRODUCT_PACKAGES += \
-    android.hardware.tv.hdmi-service.prospero
+TARGET_TV_HDMI_CEC_HAL := baylibre
+include device/mainline/common/optional/tv-hdmi-cec-hal_baylibre/product.mk
 
 # Graphics
 PRODUCT_PACKAGES += \

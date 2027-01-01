@@ -105,6 +105,7 @@ TARGET_COPY_OUT_SYSTEM_EXT := system_ext
 TARGET_COPY_OUT_VENDOR := vendor
 
 # SELinux
+include $(MAINLINE_COMMON_PATH)/optional/tv-hdmi-cec-hal_baylibre/board.mk
 BOARD_VENDOR_SEPOLICY_DIRS += \
     $(DEVICE_PATH)/sepolicy/vendor \
     $(MAINLINE_COMMON_PATH)/sepolicy/vendor
