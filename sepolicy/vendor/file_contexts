@@ -3,16 +3,22 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-/(vendor|system/vendor)/lib(64)?/libdrm_upstream_amdgpu\.so        u:object_r:same_process_hal_file:s0
-/(vendor|system/vendor)/lib(64)?/libzstd\.so                       u:object_r:same_process_hal_file:s0
-/dev/block/by-name/metadata                                     u:object_r:metadata_block_device:s0
-/dev/block/by-name/misc                                         u:object_r:misc_block_device:s0
-/dev/block/by-name/boot_[ab]                                    u:object_r:boot_block_device:s0
-/dev/block/by-name/super                                        u:object_r:super_block_device:s0
-/dev/block/by-name/userdata                                     u:object_r:userdata_block_device:s0
-# Reuse the platform Codec2 and GPU SP-HAL permissions in the mediacodec domain.
+# Block devices
+/dev/block/by-name/boot_[ab] u:object_r:boot_block_device:s0
+/dev/block/by-name/metadata u:object_r:metadata_block_device:s0
+/dev/block/by-name/misc u:object_r:misc_block_device:s0
+/dev/block/by-name/super u:object_r:super_block_device:s0
+/dev/block/by-name/userdata u:object_r:userdata_block_device:s0
+
+# HALs. Codec2 reuses the platform and GPU permissions of mediacodec.
 /(vendor|system/vendor)/bin/hw/android\.hardware\.media\.c2-service\.prospero u:object_r:mediacodec_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.prospero u:object_r:hal_power_default_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.prospero u:object_r:hal_thermal_default_exec:s0
+
+# Same-process HALs
+/(vendor|system/vendor)/lib(64)?/libdrm_upstream_amdgpu\.so u:object_r:same_process_hal_file:s0
+/(vendor|system/vendor)/lib(64)?/libzstd\.so u:object_r:same_process_hal_file:s0
+
+# sysfs
+/sys/devices/.*/000[35]:054C:(0CE6|0DF2)\.[0-9A-F]+/leds(/.*)? u:object_r:sysfs_prospero_controller_leds:s0
 /sys/devices/.*/power_supply/ps-controller-battery-[0-9a-f:]+/wakeup[0-9]+(/.*)? u:object_r:sysfs_wakeup:s0
-/sys/devices/.*/000[35]:054C:(0CE6|0DF2)\.[0-9A-F]+/leds(/.*)?    u:object_r:sysfs_prospero_controller_leds:s0

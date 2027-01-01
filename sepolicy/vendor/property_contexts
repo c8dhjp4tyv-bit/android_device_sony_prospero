@@ -3,6 +3,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-vendor.prospero.indicator    u:object_r:vendor_indicator_prop:s0 exact enum sleep awake
-persist.vendor.hwc.drm.boot_mode.    u:object_r:vendor_hwc_boot_mode_prop:s0 prefix string
-vendor.net.    u:object_r:vendor_net_prop:s0 prefix string
+persist.vendor.hwc.drm.boot_mode. u:object_r:vendor_hwc_boot_mode_prop:s0 prefix string
+vendor.net. u:object_r:vendor_net_prop:s0 prefix string
+vendor.prospero.indicator u:object_r:vendor_indicator_prop:s0 exact enum sleep awake
