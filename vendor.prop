@@ -4,6 +4,8 @@
 #
 
 # Bluetooth
+# The class of a TV, as in atv_vendor.mk
+bluetooth.device.class_of_device=44,4,32
 ro.bluetooth.a2dp_offload.supported=false
 
 # Display
@@ -23,6 +25,10 @@ vendor.minigbm.generic_backend=dumb_generic
 
 # Media
 media.c2.hal.selection=aidl
+
+# Power
+# Write data to the disk sooner, as the power can be cut at any time.
+ro.config.batteryless=true
 
 # Wi-Fi
 wifi.direct.interface=p2p-dev-wlan0
