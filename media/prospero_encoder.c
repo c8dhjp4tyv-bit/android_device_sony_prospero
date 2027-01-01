@@ -31,7 +31,8 @@ static void android_av_log(void* ctx, int level, const char* format, va_list arg
     if (level < AV_LOG_PANIC || level > AV_LOG_WARNING) return;
     char message[1024];
     int prefix = 1;
-    const int size = av_log_format_line2(ctx, level, format, args, message, sizeof(message), &prefix);
+    const int size =
+            av_log_format_line2(ctx, level, format, args, message, sizeof(message), &prefix);
     if (size > 0) {
         __android_log_write(level <= AV_LOG_ERROR ? ANDROID_LOG_ERROR : ANDROID_LOG_WARN,
                             "ProsperoFFmpeg", message);
@@ -48,8 +49,8 @@ static pthread_once_t log_once = PTHREAD_ONCE_INIT;
 static int vulkan_failure(const char* operation, int result) {
     char error[AV_ERROR_MAX_STRING_SIZE];
     av_make_error_string(error, sizeof(error), result);
-    __android_log_print(ANDROID_LOG_ERROR, "ProsperoFFmpeg", "%s: %s (%d)",
-                        operation, error, result);
+    __android_log_print(ANDROID_LOG_ERROR, "ProsperoFFmpeg", "%s: %s (%d)", operation, error,
+                        result);
     return result;
 }
 
@@ -61,11 +62,16 @@ static int normalize_result(int result) {
 
 static int av_profile(ProsperoEncodeProfile profile) {
     switch (profile) {
-        case PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE: return AV_PROFILE_H264_CONSTRAINED_BASELINE;
-        case PROSPERO_ENCODE_AVC_BASELINE: return AV_PROFILE_H264_BASELINE;
-        case PROSPERO_ENCODE_AVC_MAIN: return AV_PROFILE_H264_MAIN;
-        case PROSPERO_ENCODE_AVC_HIGH: return AV_PROFILE_H264_HIGH;
-        case PROSPERO_ENCODE_HEVC_MAIN: return AV_PROFILE_HEVC_MAIN;
+        case PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE:
+            return AV_PROFILE_H264_CONSTRAINED_BASELINE;
+        case PROSPERO_ENCODE_AVC_BASELINE:
+            return AV_PROFILE_H264_BASELINE;
+        case PROSPERO_ENCODE_AVC_MAIN:
+            return AV_PROFILE_H264_MAIN;
+        case PROSPERO_ENCODE_AVC_HIGH:
+            return AV_PROFILE_H264_HIGH;
+        case PROSPERO_ENCODE_HEVC_MAIN:
+            return AV_PROFILE_HEVC_MAIN;
     }
     return AV_PROFILE_UNKNOWN;
 }
@@ -77,20 +83,20 @@ static int open_device(AVBufferRef** device, ProsperoEncodeCodec codec) {
     const AVHWDeviceContext* hw = (const AVHWDeviceContext*)(*device)->data;
     const AVVulkanDeviceContext* vk = hw->hwctx;
     VkPhysicalDeviceDriverProperties driver = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES,
     };
     VkPhysicalDeviceProperties2 props = {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
-        .pNext = &driver,
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+            .pNext = &driver,
     };
     vkGetPhysicalDeviceProperties2(vk->phys_dev, &props);
     if (props.properties.vendorID != 0x1002 || props.properties.deviceID != 0x13db ||
         driver.driverID != VK_DRIVER_ID_MESA_RADV) {
         return AVERROR(ENODEV);
     }
-    const VkVideoCodecOperationFlagBitsKHR op = codec == PROSPERO_ENCODE_AVC
-            ? VK_VIDEO_CODEC_OPERATION_ENCODE_H264_BIT_KHR
-            : VK_VIDEO_CODEC_OPERATION_ENCODE_H265_BIT_KHR;
+    const VkVideoCodecOperationFlagBitsKHR op =
+            codec == PROSPERO_ENCODE_AVC ? VK_VIDEO_CODEC_OPERATION_ENCODE_H264_BIT_KHR
+                                         : VK_VIDEO_CODEC_OPERATION_ENCODE_H265_BIT_KHR;
     for (int i = 0; i < vk->nb_qf; ++i) {
         if ((vk->qf[i].flags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR) && (vk->qf[i].video_caps & op)) {
             return 0;
@@ -103,17 +109,16 @@ int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c
     if (!s || !c || (c->codec != PROSPERO_ENCODE_AVC && c->codec != PROSPERO_ENCODE_HEVC) ||
         c->width < (c->codec == PROSPERO_ENCODE_AVC ? 128 : 144) || c->height < 128 ||
         c->width > PROSPERO_ENCODE_MAX_WIDTH || c->height > PROSPERO_ENCODE_MAX_HEIGHT ||
-        ((c->width | c->height) & 1) || !isfinite(c->frame_rate) ||
-        c->frame_rate < 1.0 || c->frame_rate > PROSPERO_ENCODE_MAX_FPS ||
-        c->bitrate < PROSPERO_ENCODE_MIN_BITRATE || c->peak_bitrate < c->bitrate ||
-        c->peak_bitrate > PROSPERO_ENCODE_MAX_BITRATE || c->gop_size < 1 ||
-        c->gop_size > PROSPERO_ENCODE_MAX_GOP ||
+        ((c->width | c->height) & 1) || !isfinite(c->frame_rate) || c->frame_rate < 1.0 ||
+        c->frame_rate > PROSPERO_ENCODE_MAX_FPS || c->bitrate < PROSPERO_ENCODE_MIN_BITRATE ||
+        c->peak_bitrate < c->bitrate || c->peak_bitrate > PROSPERO_ENCODE_MAX_BITRATE ||
+        c->gop_size < 1 || c->gop_size > PROSPERO_ENCODE_MAX_GOP ||
         ((c->codec == PROSPERO_ENCODE_HEVC) != (c->profile == PROSPERO_ENCODE_HEVC_MAIN)) ||
         av_profile(c->profile) == AV_PROFILE_UNKNOWN) {
         return AVERROR(EINVAL);
     }
-    const AVCodec* encoder = avcodec_find_encoder_by_name(c->codec == PROSPERO_ENCODE_AVC
-                                                         ? "h264_vulkan" : "hevc_vulkan");
+    const AVCodec* encoder = avcodec_find_encoder_by_name(
+            c->codec == PROSPERO_ENCODE_AVC ? "h264_vulkan" : "hevc_vulkan");
     if (!encoder || !(encoder->capabilities & AV_CODEC_CAP_HARDWARE)) {
         return AVERROR_ENCODER_NOT_FOUND;
     }
@@ -160,8 +165,8 @@ int prospero_encoder_configure(ProsperoEncoder* s, const ProsperoEncodeConfig* c
     if (result < 0) return vulkan_failure("encoder async depth", result);
     result = avcodec_open2(av, encoder, NULL);
     if (result < 0) return vulkan_failure(encoder->name, result);
-    if (av->coded_width != frames->width || av->coded_height != frames->height ||
-        !av->extradata || av->extradata_size <= 0) {
+    if (av->coded_width != frames->width || av->coded_height != frames->height || !av->extradata ||
+        av->extradata_size <= 0) {
         return AVERROR_INVALIDDATA;
     }
     s->upload->format = AV_PIX_FMT_NV12;
@@ -203,8 +208,8 @@ void prospero_encoder_close(ProsperoEncoder* s) {
     free(s);
 }
 
-int prospero_encoder_send(ProsperoEncoder* s, const uint8_t* nv12, int64_t pts_us,
-                          uint64_t work_id, int sync) {
+int prospero_encoder_send(ProsperoEncoder* s, const uint8_t* nv12, int64_t pts_us, uint64_t work_id,
+                          int sync) {
     if (!nv12) return normalize_result(avcodec_send_frame(s->codec, NULL));
 
     AVFrame* picture = s->picture;

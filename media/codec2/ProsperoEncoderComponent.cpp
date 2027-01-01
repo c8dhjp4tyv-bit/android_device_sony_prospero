@@ -41,30 +41,24 @@ struct Level {
 
 // Annex A limits. AVC counts macroblocks; HEVC Main tier counts luma samples.
 constexpr Level kAvcLevels[] = {
-    {LEVEL_AVC_1,   10,   99,   1485,    64},
-    {LEVEL_AVC_1_1, 11,  396,   3000,   192},
-    {LEVEL_AVC_1_2, 12,  396,   6000,   384},
-    {LEVEL_AVC_1_3, 13,  396,  11880,   768},
-    {LEVEL_AVC_2,   20,  396,  11880,  2000},
-    {LEVEL_AVC_2_1, 21,  792,  19800,  4000},
-    {LEVEL_AVC_2_2, 22, 1620,  20250,  4000},
-    {LEVEL_AVC_3,   30, 1620,  40500, 10000},
-    {LEVEL_AVC_3_1, 31, 3600, 108000, 14000},
-    {LEVEL_AVC_3_2, 32, 5120, 216000, 20000},
-    {LEVEL_AVC_4,   40, 8192, 245760, 20000},
-    {LEVEL_AVC_4_1, 41, 8192, 245760, 50000},
+        {LEVEL_AVC_1, 10, 99, 1485, 64},          {LEVEL_AVC_1_1, 11, 396, 3000, 192},
+        {LEVEL_AVC_1_2, 12, 396, 6000, 384},      {LEVEL_AVC_1_3, 13, 396, 11880, 768},
+        {LEVEL_AVC_2, 20, 396, 11880, 2000},      {LEVEL_AVC_2_1, 21, 792, 19800, 4000},
+        {LEVEL_AVC_2_2, 22, 1620, 20250, 4000},   {LEVEL_AVC_3, 30, 1620, 40500, 10000},
+        {LEVEL_AVC_3_1, 31, 3600, 108000, 14000}, {LEVEL_AVC_3_2, 32, 5120, 216000, 20000},
+        {LEVEL_AVC_4, 40, 8192, 245760, 20000},   {LEVEL_AVC_4_1, 41, 8192, 245760, 50000},
 };
 constexpr Level kHevcLevels[] = {
-    {LEVEL_HEVC_MAIN_1,    30,   36864,    552960,   128},
-    {LEVEL_HEVC_MAIN_2,    60,  122880,   3686400,  1500},
-    {LEVEL_HEVC_MAIN_2_1,  63,  245760,   7372800,  3000},
-    {LEVEL_HEVC_MAIN_3,    90,  552960,  16588800,  6000},
-    {LEVEL_HEVC_MAIN_3_1,  93,  983040,  33177600, 10000},
-    {LEVEL_HEVC_MAIN_4,   120, 2228224,  66846720, 12000},
-    {LEVEL_HEVC_MAIN_4_1, 123, 2228224, 133693440, 20000},
+        {LEVEL_HEVC_MAIN_1, 30, 36864, 552960, 128},
+        {LEVEL_HEVC_MAIN_2, 60, 122880, 3686400, 1500},
+        {LEVEL_HEVC_MAIN_2_1, 63, 245760, 7372800, 3000},
+        {LEVEL_HEVC_MAIN_3, 90, 552960, 16588800, 6000},
+        {LEVEL_HEVC_MAIN_3_1, 93, 983040, 33177600, 10000},
+        {LEVEL_HEVC_MAIN_4, 120, 2228224, 66846720, 12000},
+        {LEVEL_HEVC_MAIN_4_1, 123, 2228224, 133693440, 20000},
 };
 
-template<size_t N>
+template <size_t N>
 std::vector<uint32_t> levelValues(const Level (&levels)[N]) {
     std::vector<uint32_t> result;
     for (const Level& level : levels) result.push_back(level.c2);
@@ -80,7 +74,7 @@ const char* nameFor(bool hevc) {
 }
 
 class EncoderBackend {
-public:
+  public:
     EncoderBackend() : handle_(dlopen("libprospero_encoder.so", RTLD_NOW | RTLD_LOCAL)) {
         if (!handle_) {
             ALOGE("Could not load Prospero encoder backend: %s", dlerror());
@@ -110,7 +104,7 @@ public:
     decltype(&prospero_encoder_receive) receive = nullptr;
     decltype(&prospero_encoder_headers) headers = nullptr;
 
-private:
+  private:
     template <typename T>
     T symbol(const char* name) const {
         return reinterpret_cast<T>(dlsym(handle_, name));
@@ -126,10 +120,11 @@ const EncoderBackend& backend() {
 }
 
 class EncoderParams final : public SimpleInterface<void>::BaseParams {
-public:
+  public:
     EncoderParams(bool hevc, const std::shared_ptr<C2ReflectorHelper>& reflector)
         : BaseParams(reflector, nameFor(hevc), C2Component::KIND_ENCODER, C2Component::DOMAIN_VIDEO,
-                     hevc ? "video/hevc" : "video/avc"), hevc_(hevc) {
+                     hevc ? "video/hevc" : "video/avc"),
+          hevc_(hevc) {
         setDerivedInstance(this);
         noPrivateBuffers();
         noInputReferences();
@@ -139,91 +134,114 @@ public:
         noTimeStretch();
 
         addParameter(DefineParam(usage_, C2_PARAMKEY_INPUT_STREAM_USAGE)
-            .withConstValue(new C2StreamUsageTuning::input(
-                    0u, uint64_t{C2MemoryUsage::CPU_READ} | C2AndroidMemoryUsage::HW_CODEC_READ))
-            .build());
+                             .withConstValue(new C2StreamUsageTuning::input(
+                                     0u, uint64_t{C2MemoryUsage::CPU_READ} |
+                                                 C2AndroidMemoryUsage::HW_CODEC_READ))
+                             .build());
         addParameter(DefineParam(attributes_, C2_PARAMKEY_COMPONENT_ATTRIBUTES)
-            .withConstValue(new C2ComponentAttributesSetting(C2Component::ATTRIB_IS_TEMPORAL))
-            .build());
-        addParameter(DefineParam(pixelFormat_, C2_PARAMKEY_PIXEL_FORMAT)
-            .withDefault(new C2StreamPixelFormatInfo::input(0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
-            .withFields({C2F(pixelFormat_, value).oneOf({HAL_PIXEL_FORMAT_YCBCR_420_888,
-                                                       HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED})})
-            .withSetter(Setter<decltype(*pixelFormat_)>::StrictValueWithNoDeps)
-            .build());
+                             .withConstValue(new C2ComponentAttributesSetting(
+                                     C2Component::ATTRIB_IS_TEMPORAL))
+                             .build());
+        addParameter(
+                DefineParam(pixelFormat_, C2_PARAMKEY_PIXEL_FORMAT)
+                        .withDefault(new C2StreamPixelFormatInfo::input(
+                                0u, HAL_PIXEL_FORMAT_YCBCR_420_888))
+                        .withFields({C2F(pixelFormat_, value)
+                                             .oneOf({HAL_PIXEL_FORMAT_YCBCR_420_888,
+                                                     HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED})})
+                        .withSetter(Setter<decltype(*pixelFormat_)>::StrictValueWithNoDeps)
+                        .build());
         const uint32_t minWidth = hevc ? 144 : 128;
-        addParameter(DefineParam(size_, C2_PARAMKEY_PICTURE_SIZE)
-            .withDefault(new C2StreamPictureSizeInfo::input(0u, 320, 240))
-            .withFields({C2F(size_, width).inRange(minWidth, PROSPERO_ENCODE_MAX_WIDTH, 2),
-                         C2F(size_, height).inRange(128, PROSPERO_ENCODE_MAX_HEIGHT, 2)})
-            .withSetter(SizeSetter)
-            .build());
-        addParameter(DefineParam(frameRate_, C2_PARAMKEY_FRAME_RATE)
-            .withDefault(new C2StreamFrameRateInfo::output(0u, PROSPERO_ENCODE_MAX_FPS))
-            .withFields({C2F(frameRate_, value).inRange(1., PROSPERO_ENCODE_MAX_FPS)})
-            .withSetter(Setter<decltype(*frameRate_)>::StrictValueWithNoDeps)
-            .build());
-        addParameter(DefineParam(bitrateMode_, C2_PARAMKEY_BITRATE_MODE)
-            .withDefault(new C2StreamBitrateModeTuning::output(0u, BITRATE_VARIABLE))
-            .withFields({C2F(bitrateMode_, value).oneOf({BITRATE_VARIABLE, BITRATE_CONST})})
-            .withSetter(Setter<decltype(*bitrateMode_)>::StrictValueWithNoDeps)
-            .build());
+        addParameter(
+                DefineParam(size_, C2_PARAMKEY_PICTURE_SIZE)
+                        .withDefault(new C2StreamPictureSizeInfo::input(0u, 320, 240))
+                        .withFields(
+                                {C2F(size_, width).inRange(minWidth, PROSPERO_ENCODE_MAX_WIDTH, 2),
+                                 C2F(size_, height).inRange(128, PROSPERO_ENCODE_MAX_HEIGHT, 2)})
+                        .withSetter(SizeSetter)
+                        .build());
+        addParameter(
+                DefineParam(frameRate_, C2_PARAMKEY_FRAME_RATE)
+                        .withDefault(new C2StreamFrameRateInfo::output(0u, PROSPERO_ENCODE_MAX_FPS))
+                        .withFields({C2F(frameRate_, value).inRange(1., PROSPERO_ENCODE_MAX_FPS)})
+                        .withSetter(Setter<decltype(*frameRate_)>::StrictValueWithNoDeps)
+                        .build());
+        addParameter(
+                DefineParam(bitrateMode_, C2_PARAMKEY_BITRATE_MODE)
+                        .withDefault(new C2StreamBitrateModeTuning::output(0u, BITRATE_VARIABLE))
+                        .withFields(
+                                {C2F(bitrateMode_, value).oneOf({BITRATE_VARIABLE, BITRATE_CONST})})
+                        .withSetter(Setter<decltype(*bitrateMode_)>::StrictValueWithNoDeps)
+                        .build());
         addParameter(DefineParam(bitrate_, C2_PARAMKEY_BITRATE)
-            .withDefault(new C2StreamBitrateInfo::output(0u, 1000000))
-            .withFields({C2F(bitrate_, value).inRange(PROSPERO_ENCODE_MIN_BITRATE,
-                                                     PROSPERO_ENCODE_MAX_BITRATE)})
-            .withSetter(Setter<decltype(*bitrate_)>::StrictValueWithNoDeps)
-            .build());
-        const std::vector<uint32_t> profiles = hevc
-            ? std::vector<uint32_t>{PROFILE_HEVC_MAIN}
-            : std::vector<uint32_t>{PROFILE_AVC_CONSTRAINED_BASELINE, PROFILE_AVC_BASELINE,
-                                              PROFILE_AVC_MAIN, PROFILE_AVC_HIGH};
-        addParameter(DefineParam(profileLevel_, C2_PARAMKEY_PROFILE_LEVEL)
-            .withDefault(new C2StreamProfileLevelInfo::output(0u,
-                         hevc ? PROFILE_HEVC_MAIN : PROFILE_AVC_CONSTRAINED_BASELINE,
-                         hevc ? LEVEL_HEVC_MAIN_4_1 : LEVEL_AVC_4_1))
-            .withFields({C2F(profileLevel_, profile).oneOf(profiles),
-                         C2F(profileLevel_, level).oneOf(hevc ? levelValues(kHevcLevels)
-                                                             : levelValues(kAvcLevels))})
-            .withSetter(hevc ? HevcProfileLevelSetter : AvcProfileLevelSetter,
-                        size_, frameRate_, bitrate_)
-            .build());
+                             .withDefault(new C2StreamBitrateInfo::output(0u, 1000000))
+                             .withFields({C2F(bitrate_, value)
+                                                  .inRange(PROSPERO_ENCODE_MIN_BITRATE,
+                                                           PROSPERO_ENCODE_MAX_BITRATE)})
+                             .withSetter(Setter<decltype(*bitrate_)>::StrictValueWithNoDeps)
+                             .build());
+        const std::vector<uint32_t> profiles =
+                hevc ? std::vector<uint32_t>{PROFILE_HEVC_MAIN}
+                     : std::vector<uint32_t>{PROFILE_AVC_CONSTRAINED_BASELINE, PROFILE_AVC_BASELINE,
+                                             PROFILE_AVC_MAIN, PROFILE_AVC_HIGH};
+        addParameter(
+                DefineParam(profileLevel_, C2_PARAMKEY_PROFILE_LEVEL)
+                        .withDefault(new C2StreamProfileLevelInfo::output(
+                                0u, hevc ? PROFILE_HEVC_MAIN : PROFILE_AVC_CONSTRAINED_BASELINE,
+                                hevc ? LEVEL_HEVC_MAIN_4_1 : LEVEL_AVC_4_1))
+                        .withFields({C2F(profileLevel_, profile).oneOf(profiles),
+                                     C2F(profileLevel_, level)
+                                             .oneOf(hevc ? levelValues(kHevcLevels)
+                                                         : levelValues(kAvcLevels))})
+                        .withSetter(hevc ? HevcProfileLevelSetter : AvcProfileLevelSetter, size_,
+                                    frameRate_, bitrate_)
+                        .build());
         addParameter(DefineParam(syncRequest_, C2_PARAMKEY_REQUEST_SYNC_FRAME)
-            .withDefault(new C2StreamRequestSyncFrameTuning::output(0u, C2_FALSE))
-            .withFields({C2F(syncRequest_, value).oneOf({C2_FALSE, C2_TRUE})})
-            .withSetter(Setter<decltype(*syncRequest_)>::NonStrictValueWithNoDeps)
-            .build());
+                             .withDefault(new C2StreamRequestSyncFrameTuning::output(0u, C2_FALSE))
+                             .withFields({C2F(syncRequest_, value).oneOf({C2_FALSE, C2_TRUE})})
+                             .withSetter(Setter<decltype(*syncRequest_)>::NonStrictValueWithNoDeps)
+                             .build());
         addParameter(DefineParam(syncInterval_, C2_PARAMKEY_SYNC_FRAME_INTERVAL)
-            .withDefault(new C2StreamSyncFrameIntervalTuning::output(0u, 1000000))
-            .withFields({C2F(syncInterval_, value).any()})
-            .withSetter(Setter<decltype(*syncInterval_)>::StrictValueWithNoDeps)
-            .build());
+                             .withDefault(new C2StreamSyncFrameIntervalTuning::output(0u, 1000000))
+                             .withFields({C2F(syncInterval_, value).any()})
+                             .withSetter(Setter<decltype(*syncInterval_)>::StrictValueWithNoDeps)
+                             .build());
         addParameter(DefineParam(color_, C2_PARAMKEY_COLOR_ASPECTS)
-            .withDefault(new C2StreamColorAspectsInfo::input(0u, C2Color::RANGE_UNSPECIFIED,
-                         C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED,
-                         C2Color::MATRIX_UNSPECIFIED))
-            .withFields({C2F(color_, range).inRange(C2Color::RANGE_UNSPECIFIED, C2Color::RANGE_OTHER),
-                         C2F(color_, primaries).inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                        C2Color::PRIMARIES_OTHER),
-                         C2F(color_, transfer).inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                       C2Color::TRANSFER_OTHER),
-                         C2F(color_, matrix).inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                     C2Color::MATRIX_OTHER)})
-            .withSetter(ColorSetter)
-            .build());
-        addParameter(DefineParam(codedColor_, C2_PARAMKEY_VUI_COLOR_ASPECTS)
-            .withDefault(new C2StreamColorAspectsInfo::output(0u, C2Color::RANGE_LIMITED,
-                         C2Color::PRIMARIES_UNSPECIFIED, C2Color::TRANSFER_UNSPECIFIED,
-                         C2Color::MATRIX_UNSPECIFIED))
-            .withFields({C2F(codedColor_, range).oneOf({C2Color::RANGE_LIMITED, C2Color::RANGE_FULL}),
-                         C2F(codedColor_, primaries).inRange(C2Color::PRIMARIES_UNSPECIFIED,
-                                                             C2Color::PRIMARIES_OTHER),
-                         C2F(codedColor_, transfer).inRange(C2Color::TRANSFER_UNSPECIFIED,
-                                                            C2Color::TRANSFER_OTHER),
-                         C2F(codedColor_, matrix).inRange(C2Color::MATRIX_UNSPECIFIED,
-                                                          C2Color::MATRIX_OTHER)})
-            .calculatedAs(CodedColorSetter, color_)
-            .build());
+                             .withDefault(new C2StreamColorAspectsInfo::input(
+                                     0u, C2Color::RANGE_UNSPECIFIED, C2Color::PRIMARIES_UNSPECIFIED,
+                                     C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                             .withFields({C2F(color_, range)
+                                                  .inRange(C2Color::RANGE_UNSPECIFIED,
+                                                           C2Color::RANGE_OTHER),
+                                          C2F(color_, primaries)
+                                                  .inRange(C2Color::PRIMARIES_UNSPECIFIED,
+                                                           C2Color::PRIMARIES_OTHER),
+                                          C2F(color_, transfer)
+                                                  .inRange(C2Color::TRANSFER_UNSPECIFIED,
+                                                           C2Color::TRANSFER_OTHER),
+                                          C2F(color_, matrix)
+                                                  .inRange(C2Color::MATRIX_UNSPECIFIED,
+                                                           C2Color::MATRIX_OTHER)})
+                             .withSetter(ColorSetter)
+                             .build());
+        addParameter(
+                DefineParam(codedColor_, C2_PARAMKEY_VUI_COLOR_ASPECTS)
+                        .withDefault(new C2StreamColorAspectsInfo::output(
+                                0u, C2Color::RANGE_LIMITED, C2Color::PRIMARIES_UNSPECIFIED,
+                                C2Color::TRANSFER_UNSPECIFIED, C2Color::MATRIX_UNSPECIFIED))
+                        .withFields({C2F(codedColor_, range)
+                                             .oneOf({C2Color::RANGE_LIMITED, C2Color::RANGE_FULL}),
+                                     C2F(codedColor_, primaries)
+                                             .inRange(C2Color::PRIMARIES_UNSPECIFIED,
+                                                      C2Color::PRIMARIES_OTHER),
+                                     C2F(codedColor_, transfer)
+                                             .inRange(C2Color::TRANSFER_UNSPECIFIED,
+                                                      C2Color::TRANSFER_OTHER),
+                                     C2F(codedColor_, matrix)
+                                             .inRange(C2Color::MATRIX_UNSPECIFIED,
+                                                      C2Color::MATRIX_OTHER)})
+                        .calculatedAs(CodedColorSetter, color_)
+                        .build());
     }
 
     struct Settings {
@@ -244,10 +262,13 @@ public:
         const auto profile = profileLevel_->profile;
         const uint32_t bitrate = bitrate_->value;
         const bool cbr = bitrateMode_->value == BITRATE_CONST;
-        const uint32_t peak = cbr ? bitrate : std::min({bitrate + bitrate / 2,
-                levelBitrate(*level, profile), static_cast<uint32_t>(PROSPERO_ENCODE_MAX_BITRATE)});
-        const double frames = syncInterval_->value < 0 ? PROSPERO_ENCODE_MAX_GOP
-                : std::round(syncInterval_->value * static_cast<double>(frameRate_->value) / 1e6);
+        const uint32_t peak = cbr ? bitrate
+                                  : std::min({bitrate + bitrate / 2, levelBitrate(*level, profile),
+                                              static_cast<uint32_t>(PROSPERO_ENCODE_MAX_BITRATE)});
+        const double frames = syncInterval_->value < 0
+                                      ? PROSPERO_ENCODE_MAX_GOP
+                                      : std::round(syncInterval_->value *
+                                                   static_cast<double>(frameRate_->value) / 1e6);
         const int gop = static_cast<int>(std::clamp(frames, 1., double(PROSPERO_ENCODE_MAX_GOP)));
         ColorAspects aspects{};
         C2Mapper::map(codedColor_->primaries, &aspects.mPrimaries);
@@ -258,21 +279,28 @@ public:
         bool fullRange;
         ColorUtils::convertCodecColorAspectsToIsoAspects(aspects, &primaries, &transfer, &matrix,
                                                          &fullRange);
-        return {{hevc_ ? PROSPERO_ENCODE_HEVC : PROSPERO_ENCODE_AVC, profileFor(profile), level->idc,
-                 static_cast<int>(size_->width), static_cast<int>(size_->height), frameRate_->value,
-                 static_cast<int>(bitrate), static_cast<int>(peak), cbr, gop,
-                 primaries, transfer, matrix, fullRange}, codedColor_->matrix, codedColor_->range,
-                 syncRequest_->value == C2_TRUE};
+        return {{hevc_ ? PROSPERO_ENCODE_HEVC : PROSPERO_ENCODE_AVC, profileFor(profile),
+                 level->idc, static_cast<int>(size_->width), static_cast<int>(size_->height),
+                 frameRate_->value, static_cast<int>(bitrate), static_cast<int>(peak), cbr, gop,
+                 primaries, transfer, matrix, fullRange},
+                codedColor_->matrix,
+                codedColor_->range,
+                syncRequest_->value == C2_TRUE};
     }
 
-private:
+  private:
     static ProsperoEncodeProfile profileFor(C2Config::profile_t profile) {
         switch (profile) {
-            case PROFILE_HEVC_MAIN: return PROSPERO_ENCODE_HEVC_MAIN;
-            case PROFILE_AVC_MAIN: return PROSPERO_ENCODE_AVC_MAIN;
-            case PROFILE_AVC_HIGH: return PROSPERO_ENCODE_AVC_HIGH;
-            case PROFILE_AVC_BASELINE: return PROSPERO_ENCODE_AVC_BASELINE;
-            default: return PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE;
+            case PROFILE_HEVC_MAIN:
+                return PROSPERO_ENCODE_HEVC_MAIN;
+            case PROFILE_AVC_MAIN:
+                return PROSPERO_ENCODE_AVC_MAIN;
+            case PROFILE_AVC_HIGH:
+                return PROSPERO_ENCODE_AVC_HIGH;
+            case PROFILE_AVC_BASELINE:
+                return PROSPERO_ENCODE_AVC_BASELINE;
+            default:
+                return PROSPERO_ENCODE_AVC_CONSTRAINED_BASELINE;
         }
     }
 
@@ -291,16 +319,17 @@ private:
     }
 
     static C2R ColorSetter(bool, C2P<C2StreamColorAspectsInfo::input>& me) {
-        return me.F(me.v.range).validatePossible(me.v.range)
-            .plus(me.F(me.v.primaries).validatePossible(me.v.primaries))
-            .plus(me.F(me.v.transfer).validatePossible(me.v.transfer))
-            .plus(me.F(me.v.matrix).validatePossible(me.v.matrix));
+        return me.F(me.v.range)
+                .validatePossible(me.v.range)
+                .plus(me.F(me.v.primaries).validatePossible(me.v.primaries))
+                .plus(me.F(me.v.transfer).validatePossible(me.v.transfer))
+                .plus(me.F(me.v.matrix).validatePossible(me.v.matrix));
     }
 
     static C2R CodedColorSetter(bool, C2P<C2StreamColorAspectsInfo::output>& me,
                                 const C2P<C2StreamColorAspectsInfo::input>& input) {
-        me.set().range = input.v.range == C2Color::RANGE_FULL ? C2Color::RANGE_FULL
-                                                            : C2Color::RANGE_LIMITED;
+        me.set().range =
+                input.v.range == C2Color::RANGE_FULL ? C2Color::RANGE_FULL : C2Color::RANGE_LIMITED;
         me.set().matrix = input.v.matrix;
         me.set().primaries = input.v.primaries;
         me.set().transfer = input.v.transfer;
@@ -321,7 +350,7 @@ private:
         return SetLevel(kHevcLevels, PROSPERO_ENCODE_HEVC, me, size, rate, bitrate);
     }
 
-    template<size_t N>
+    template <size_t N>
     static C2R SetLevel(const Level (&levels)[N], ProsperoEncodeCodec codec, ProfileLevel& me,
                         const Size& size, const Rate& rate, const Bitrate& bitrate) {
         if (!me.F(me.v.profile).supportsAtAll(me.v.profile)) {
@@ -363,10 +392,13 @@ private:
 };
 
 class ProsperoEncoderComponent final : public SimpleC2Component {
-public:
-    ProsperoEncoderComponent(bool hevc, c2_node_id_t id, const std::shared_ptr<EncoderParams>& params)
-        : SimpleC2Component(std::make_shared<SimpleInterface<EncoderParams>>(nameFor(hevc), id, params)),
-          params_(params), inUse_(hevc ? gHevcInUse : gAvcInUse) {}
+  public:
+    ProsperoEncoderComponent(bool hevc, c2_node_id_t id,
+                             const std::shared_ptr<EncoderParams>& params)
+        : SimpleC2Component(
+                  std::make_shared<SimpleInterface<EncoderParams>>(nameFor(hevc), id, params)),
+          params_(params),
+          inUse_(hevc ? gHevcInUse : gAvcInUse) {}
     ~ProsperoEncoderComponent() override {
         closeEncoder();
         releaseSlot();
@@ -383,9 +415,12 @@ public:
         return status;
     }
 
-protected:
+  protected:
     c2_status_t onInit() override { return C2_OK; }
-    c2_status_t onStop() override { onRelease(); return C2_OK; }
+    c2_status_t onStop() override {
+        onRelease();
+        return C2_OK;
+    }
     void onReset() override { onRelease(); }
     void onRelease() override {
         onFlush_sm();
@@ -400,7 +435,8 @@ protected:
         return C2_OK;
     }
 
-    void process(const std::unique_ptr<C2Work>& work, const std::shared_ptr<C2BlockPool>& pool) override {
+    void process(const std::unique_ptr<C2Work>& work,
+                 const std::shared_ptr<C2BlockPool>& pool) override {
         work->workletsProcessed = 0;
         work->result = C2_OK;
         if (work->worklets.size() != 1 || !work->worklets.front()) {
@@ -420,22 +456,32 @@ protected:
 
         const bool eos = work->input.flags & C2FrameData::FLAG_END_OF_STREAM;
         const bool hasBuffer = !work->input.buffers.empty() && work->input.buffers.front();
-        if (work->input.buffers.size() > 1 || (work->input.flags & C2FrameData::FLAG_CODEC_CONFIG)) {
+        if (work->input.buffers.size() > 1 ||
+            (work->input.flags & C2FrameData::FLAG_CODEC_CONFIG)) {
             fail(*work, C2_BAD_VALUE);
             return;
         }
         if (hasBuffer) {
             const auto blocks = work->input.buffers.front()->data().graphicBlocks();
-            if (blocks.size() != 1) { fail(*work, C2_BAD_VALUE); return; }
+            if (blocks.size() != 1) {
+                fail(*work, C2_BAD_VALUE);
+                return;
+            }
             const auto settings = params_->snapshot();
             c2_status_t status = copyInput(blocks.front(), settings);
             if (status == C2_OK) status = ensureEncoder(settings.config, pool);
             if (status == C2_OK) status = encode(work, pool, settings.sync);
-            if (status != C2_OK) { fail(*work, status); return; }
+            if (status != C2_OK) {
+                fail(*work, status);
+                return;
+            }
         }
         if (eos) {
             c2_status_t status = drainEncoder(&work, pool, false);
-            if (status != C2_OK) { fail(*work, status); return; }
+            if (status != C2_OK) {
+                fail(*work, status);
+                return;
+            }
             output.flags = C2FrameData::FLAG_END_OF_STREAM;
             work->workletsProcessed = 1;
             ended_ = true;
@@ -463,15 +509,19 @@ protected:
         return status;
     }
 
-private:
+  private:
     static c2_status_t backendError(int result) {
         ALOGE("Prospero Vulkan encoder failed: %d", result);
         switch (result) {
-            case -ENOMEM: return C2_NO_MEMORY;
+            case -ENOMEM:
+                return C2_NO_MEMORY;
             case -ENODEV:
-            case -ENOSYS: return C2_NO_INIT;
-            case -EINVAL: return C2_BAD_VALUE;
-            default: return C2_CORRUPTED;
+            case -ENOSYS:
+                return C2_NO_INIT;
+            case -EINVAL:
+                return C2_BAD_VALUE;
+            default:
+                return C2_CORRUPTED;
         }
     }
 
@@ -508,13 +558,15 @@ private:
         if (reserved_.exchange(false)) inUse_ = false;
     }
 
-    c2_status_t copyInput(const C2ConstGraphicBlock& block, const EncoderParams::Settings& settings) {
+    c2_status_t copyInput(const C2ConstGraphicBlock& block,
+                          const EncoderParams::Settings& settings) {
         const C2GraphicView mapped = block.map().get();
         if (mapped.error() != C2_OK) return mapped.error();
         const auto& cfg = settings.config;
         const uint32_t width = cfg.width, height = cfg.height;
         if (mapped.crop().left || mapped.crop().top || mapped.crop().width < width ||
-            mapped.crop().height < height || !mapped.data()) return C2_BAD_VALUE;
+            mapped.crop().height < height || !mapped.data())
+            return C2_BAD_VALUE;
         const C2GraphicView view = mapped.subView(C2Rect(width, height));
         const uint32_t stride = prospero_encoder_coded_width(cfg.codec, cfg.width);
         const uint32_t vstride = prospero_encoder_coded_height(cfg.height);
@@ -542,8 +594,9 @@ private:
         // The framework's Surface can deliver CPU-readable RGB(A) as well as YUV420.
         const size_t visibleYBytes = width * height;
         rgbConversion_.resize(visibleYBytes * 3 / 2);
-        if (ConvertRGBToPlanarYUV(rgbConversion_.data(), width, height, rgbConversion_.size(),
-                                  view, settings.matrix, settings.range) != OK) return C2_BAD_VALUE;
+        if (ConvertRGBToPlanarYUV(rgbConversion_.data(), width, height, rgbConversion_.size(), view,
+                                  settings.matrix, settings.range) != OK)
+            return C2_BAD_VALUE;
         const uint8_t* u = rgbConversion_.data() + visibleYBytes;
         const uint8_t* v = u + visibleYBytes / 4;
         for (uint32_t row = 0; row < height; ++row) {
@@ -559,8 +612,8 @@ private:
         return C2_OK;
     }
 
-    c2_status_t encode(const std::unique_ptr<C2Work>& work, const std::shared_ptr<C2BlockPool>& pool,
-                       bool sync) {
+    c2_status_t encode(const std::unique_ptr<C2Work>& work,
+                       const std::shared_ptr<C2BlockPool>& pool, bool sync) {
         const uint64_t id = work->input.ordinal.frameIndex.peekull();
         if (pending_.size() >= kMaxPending || pending_.count(id)) return C2_CORRUPTED;
         const auto send = [&] {
@@ -596,12 +649,16 @@ private:
             ProsperoEncodedPacket packet{};
             const int rc = backend().receive(encoder_.get(), &packet);
             if (rc == PROSPERO_ENCODE_AGAIN) return C2_OK;
-            if (rc == PROSPERO_ENCODE_END) { *eof = true; return C2_OK; }
+            if (rc == PROSPERO_ENCODE_END) {
+                *eof = true;
+                return C2_OK;
+            }
             if (rc != PROSPERO_ENCODE_OK) return backendError(rc);
             if (pending_.count(packet.work_id) != 1) return C2_CORRUPTED;
             std::shared_ptr<C2LinearBlock> block;
-            c2_status_t status = pool->fetchLinearBlock(packet.size,
-                    C2MemoryUsage(C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE), &block);
+            c2_status_t status = pool->fetchLinearBlock(
+                    packet.size, C2MemoryUsage(C2MemoryUsage::CPU_READ, C2MemoryUsage::CPU_WRITE),
+                    &block);
             if (status != C2_OK) return status;
             C2WriteView output = block->map().get();
             if (output.error() != C2_OK) return output.error();
@@ -609,7 +666,8 @@ private:
             std::memcpy(output.data(), packet.data, packet.size);
             auto buffer = createLinearBuffer(block, 0, packet.size);
             if (packet.sync) {
-                buffer->setInfo(std::make_shared<C2StreamPictureTypeMaskInfo::output>(0u, SYNC_FRAME));
+                buffer->setInfo(
+                        std::make_shared<C2StreamPictureTypeMaskInfo::output>(0u, SYNC_FRAME));
             }
             std::unique_ptr<C2StreamInitDataInfo::output> csd;
             if (!headerSent_) {
@@ -627,9 +685,10 @@ private:
                 auto& out = work->worklets.front()->output;
                 out.ordinal = work->input.ordinal;
                 out.flags = eosOnLast && pending_.empty() ? C2FrameData::FLAG_END_OF_STREAM
-                                                         : static_cast<C2FrameData::flags_t>(0);
+                                                          : static_cast<C2FrameData::flags_t>(0);
                 if (csd) out.configUpdate.push_back(std::move(csd));
-                if (!(work->input.flags & C2FrameData::FLAG_DROP_FRAME)) out.buffers.push_back(buffer);
+                if (!(work->input.flags & C2FrameData::FLAG_DROP_FRAME))
+                    out.buffers.push_back(buffer);
                 work->result = C2_OK;
                 work->workletsProcessed = 1;
             };
@@ -698,8 +757,8 @@ private:
 
 std::shared_ptr<C2Component> makeProsperoEncoderComponent(
         bool hevc, c2_node_id_t id, const std::shared_ptr<C2ReflectorHelper>& reflector) {
-    return std::make_shared<ProsperoEncoderComponent>(hevc, id,
-                                                     std::make_shared<EncoderParams>(hevc, reflector));
+    return std::make_shared<ProsperoEncoderComponent>(
+            hevc, id, std::make_shared<EncoderParams>(hevc, reflector));
 }
 
 std::shared_ptr<C2ComponentInterface> makeProsperoEncoderInterface(

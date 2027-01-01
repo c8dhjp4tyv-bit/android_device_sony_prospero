@@ -56,8 +56,8 @@ float readTempLimit() {
     return readInt(kTempLimit, &limit) ? limit : NAN;
 }
 
-TemperatureThreshold threshold(const std::string& name, TemperatureType type,
-                               float limit, float critical) {
+TemperatureThreshold threshold(const std::string& name, TemperatureType type, float limit,
+                               float critical) {
     TemperatureThreshold out;
     out.name = name;
     out.type = type;
@@ -79,9 +79,8 @@ ScopedAStatus illegalArgument(const char* message) {
 
 template <typename R, typename C>
 bool isRegistered(const std::vector<R>& registrations, const std::shared_ptr<C>& callback) {
-    return std::any_of(registrations.begin(), registrations.end(), [&](const R& r) {
-        return r.callback->asBinder() == callback->asBinder();
-    });
+    return std::any_of(registrations.begin(), registrations.end(),
+                       [&](const R& r) { return r.callback->asBinder() == callback->asBinder(); });
 }
 
 }  // namespace
@@ -130,7 +129,8 @@ Temperature Thermal::readTemperature(const Sensor& sensor, bool throttled) const
         out.throttlingStatus = ThrottlingSeverity::CRITICAL;
     } else {
         out.throttlingStatus = sensor.type == TemperatureType::GPU && throttled
-                ? kThrottled : ThrottlingSeverity::NONE;
+                                       ? kThrottled
+                                       : ThrottlingSeverity::NONE;
     }
 
     return out;
@@ -161,8 +161,7 @@ void Thermal::poll() {
         int value;
         bool now_throttled = readInt(throttled_path_, &value) && value;
         float now_limit = readTempLimit();
-        bool limit_changed = !(now_limit == limit ||
-                               (std::isnan(now_limit) && std::isnan(limit)));
+        bool limit_changed = !(now_limit == limit || (std::isnan(now_limit) && std::isnan(limit)));
 
         CoolingDevice fan = readFan();
         std::vector<std::shared_ptr<ndk::ICInterface>> dead;
@@ -257,16 +256,15 @@ ScopedAStatus Thermal::getTemperatureThresholds(std::vector<TemperatureThreshold
     return ScopedAStatus::ok();
 }
 
-ScopedAStatus Thermal::getTemperatureThresholdsWithType(
-        TemperatureType type, std::vector<TemperatureThreshold>* out) {
+ScopedAStatus Thermal::getTemperatureThresholdsWithType(TemperatureType type,
+                                                        std::vector<TemperatureThreshold>* out) {
     getTemperatureThresholds(out);
     std::erase_if(*out, [type](const TemperatureThreshold& t) { return t.type != type; });
     return ScopedAStatus::ok();
 }
 
-ScopedAStatus Thermal::addThermalCallback(
-        const std::shared_ptr<IThermalChangedCallback>& callback,
-        std::optional<TemperatureType> type) {
+ScopedAStatus Thermal::addThermalCallback(const std::shared_ptr<IThermalChangedCallback>& callback,
+                                          std::optional<TemperatureType> type) {
     if (!callback) return illegalArgument("Invalid nullptr callback");
 
     std::lock_guard<std::mutex> lock(mutex_);

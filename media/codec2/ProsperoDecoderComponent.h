@@ -21,9 +21,9 @@ struct ProsperoDecoderInfo {
 };
 
 inline constexpr ProsperoDecoderInfo kProsperoDecoders[] = {
-    {ProsperoDecoder::Avc, "c2.prospero.avc.decoder", "video/avc"},
-    {ProsperoDecoder::Hevc, "c2.prospero.hevc.decoder", "video/hevc"},
-    {ProsperoDecoder::Vp9, "c2.prospero.vp9.decoder", "video/x-vnd.on2.vp9"},
+        {ProsperoDecoder::Avc, "c2.prospero.avc.decoder", "video/avc"},
+        {ProsperoDecoder::Hevc, "c2.prospero.hevc.decoder", "video/hevc"},
+        {ProsperoDecoder::Vp9, "c2.prospero.vp9.decoder", "video/x-vnd.on2.vp9"},
 };
 
 std::shared_ptr<C2Component> makeProsperoDecoderComponent(

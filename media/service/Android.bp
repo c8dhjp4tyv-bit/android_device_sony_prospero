@@ -7,7 +7,9 @@ cc_binary {
     compile_multilib: "64",
     enabled: false,
     arch: {
-        x86_64: { enabled: true },
+        x86_64: {
+            enabled: true,
+        },
     },
     relative_install_path: "hw",
     defaults: ["libcodec2-aidl-V2-defaults"],
@@ -35,7 +37,11 @@ cc_binary {
     ],
     init_rc: ["android.hardware.media.c2-service.prospero.rc"],
     vintf_fragments: ["manifest_media_c2_prospero.xml"],
-    cflags: ["-Wall", "-Wextra", "-Werror"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
 }
 
 prebuilt_etc {

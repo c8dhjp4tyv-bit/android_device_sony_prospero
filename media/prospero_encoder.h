@@ -49,7 +49,7 @@ typedef struct ProsperoEncodeConfig {
     int peak_bitrate;
     int cbr;
     int gop_size;
-    int primaries;  /* ISO/IEC 23091-2 values */
+    int primaries; /* ISO/IEC 23091-2 values */
     int transfer;
     int matrix;
     int full_range;

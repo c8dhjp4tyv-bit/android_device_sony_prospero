@@ -142,7 +142,8 @@ std::vector<std::string> AdbAuthorizer::ParseRequests(std::string_view data) {
     // Messages have no length. Several can arrive at once, so look for a type followed by a key.
     for (size_t i = 0; i < data.size();) {
         const std::string_view type = data.substr(i, 2);
-        if ((type == "PK" || type == "CK" || type == "DC") && DecodeKey(data.substr(i + 2), decoded)) {
+        if ((type == "PK" || type == "CK" || type == "DC") &&
+            DecodeKey(data.substr(i + 2), decoded)) {
             in_request = type == "PK";
             if (in_request) requests.emplace_back(data.substr(i + 2, kEncodedKeySize));
             i += 2 + kEncodedKeySize;

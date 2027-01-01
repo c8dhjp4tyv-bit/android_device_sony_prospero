@@ -162,7 +162,8 @@ class ProsperoDevice : public EthernetDevice {
         const size_t chosen = ui_->AskOverMenu(
                 {"Allow ADB from this computer? It gets full access to this device.",
                  "RSA key fingerprint: " + request->fingerprint},
-                {"No", "Yes"}, [this](int key, bool visible) { return HandleMenuKey(key, visible); });
+                {"No", "Yes"},
+                [this](int key, bool visible) { return HandleMenuKey(key, visible); });
         asking_ = 0;
         const bool allowed = adb_->Answer(request->id, chosen == 1) && chosen == 1;
         ui_->Print("%s ADB for %s.\n", allowed ? "Allowed" : "Refused",

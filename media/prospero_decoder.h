@@ -56,8 +56,8 @@ typedef struct ProsperoVideoFrame {
     ProsperoVideoPixelFormat pixel_format;
     int stride_y;
     int stride_uv;
-    const uint8_t *y;
-    const uint8_t *uv;
+    const uint8_t* y;
+    const uint8_t* uv;
     /* ISO 23001-8 values; range is 0 unspecified, 1 limited, 2 full. */
     int color_primaries;
     int color_transfer;
@@ -73,25 +73,25 @@ typedef struct ProsperoVideoFrame {
  * for Annex B and required when submitting length-prefixed access units. */
 /* HEVC accepts Annex B or hvcC configuration. VP9 accepts complete samples,
  * including superframes, and does not require configuration out of band. */
-int prospero_decoder_open(ProsperoDecoderContext **decoder, ProsperoVideoCodec codec, int width, int height,
-                          const uint8_t *extradata, size_t extradata_size);
-void prospero_decoder_close(ProsperoDecoderContext *decoder);
+int prospero_decoder_open(ProsperoDecoderContext** decoder, ProsperoVideoCodec codec, int width,
+                          int height, const uint8_t* extradata, size_t extradata_size);
+void prospero_decoder_close(ProsperoDecoderContext* decoder);
 
 /* Submits one complete access unit, copying its bytes. If it returns AGAIN,
  * receive available frames before resubmitting the same packet. Corrupt data
  * is skipped: it is not an error unless nothing decodes for a long time. */
 /* When requested, a successful submission returns a caller-owned packet token.
  * Once only the caller retains it, no picture can still be emitted for it. */
-int prospero_decoder_send(ProsperoDecoderContext *decoder, const uint8_t *data, size_t size,
-                          uint64_t work_id, ProsperoInput **input);
-int prospero_decoder_input_done(const ProsperoInput *input);
-void prospero_decoder_input_free(ProsperoInput *input);
+int prospero_decoder_send(ProsperoDecoderContext* decoder, const uint8_t* data, size_t size,
+                          uint64_t work_id, ProsperoInput** input);
+int prospero_decoder_input_done(const ProsperoInput* input);
+void prospero_decoder_input_free(ProsperoInput* input);
 /* After a successful drain, receive until END. */
-int prospero_decoder_drain(ProsperoDecoderContext *decoder);
+int prospero_decoder_drain(ProsperoDecoderContext* decoder);
 /* y and uv are borrowed until the next receive, flush or close. */
-int prospero_decoder_receive(ProsperoDecoderContext *decoder, ProsperoVideoFrame *frame);
+int prospero_decoder_receive(ProsperoDecoderContext* decoder, ProsperoVideoFrame* frame);
 /* Discards buffered frames. The next input must be a random access point. */
-void prospero_decoder_flush(ProsperoDecoderContext *decoder);
+void prospero_decoder_flush(ProsperoDecoderContext* decoder);
 
 #ifdef __cplusplus
 }
