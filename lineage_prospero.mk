@@ -36,3 +36,5 @@ PRODUCT_DEVICE := prospero
 PRODUCT_BRAND := Sony
 PRODUCT_MANUFACTURER := Sony
 PRODUCT_MODEL := PlayStation 5
+
+PRODUCT_GMS_CLIENTID_BASE := android-sony-tv
