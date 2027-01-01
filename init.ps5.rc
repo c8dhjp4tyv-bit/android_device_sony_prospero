@@ -29,11 +29,4 @@ on late-fs
 
 # btusb loads the MT7961 firmware from /vendor when it probes.
 on early-boot
-    exec_start vendor.prospero-bt-modules
-
-service vendor.prospero-bt-modules /vendor/bin/modprobe -d /vendor/lib/modules btusb
-    seclabel u:r:vendor_modprobe:s0
-    user root
-    group root
-    disabled
-    oneshot
+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -d /vendor/lib/modules btusb

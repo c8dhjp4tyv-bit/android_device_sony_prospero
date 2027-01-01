@@ -198,8 +198,11 @@ PRODUCT_PACKAGES += \
     android.hardware.thermal-service.prospero
 
 # TV
+PRODUCT_PACKAGES += \
+    android.hardware.ethernet.prebuilt.xml
+
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/ps5-tv-features.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/ps5-tv-features.xml
+    frameworks/native/data/etc/android.software.app_widgets.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.app_widgets.xml
 
 # USB
 PRODUCT_PACKAGES += \
