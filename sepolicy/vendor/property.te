@@ -3,9 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
-# The stock policy hides these property probes; userdebug logs them.
-get_prop(system_server, wifi_hal_prop)
-get_prop(mediacodec, zygote_config_prop)
+# ART looks these up in every process; the codec service doesn't need them.
+dontaudit mediacodec zygote_config_prop:file r_file_perms;
 
 # The power HAL asks init to show the sleep indicator.
 vendor_internal_prop(vendor_indicator_prop)
@@ -15,16 +14,5 @@ set_prop(hal_power_default, vendor_indicator_prop)
 vendor_internal_prop(vendor_hwc_boot_mode_prop)
 set_prop(hal_graphics_composer_default, vendor_hwc_boot_mode_prop)
 
-# Mesa looks up its debug options in every graphics client.
-vendor_restricted_prop(vendor_graphics_debug_prop)
-get_prop(domain, vendor_graphics_debug_prop)
-
-# minigbm-upstream options; the readers come from mainline's minigbm policy.
-vendor_public_prop(vendor_minigbm_prop)
+# Selects the backend of minigbm-upstream.
 set_prop(vendor_init, vendor_minigbm_prop)
-
-# Mainline audio HAL tuning (vendor.audio.mainline.*).
-vendor_internal_prop(vendor_audio_prop)
-
-# Gateway and DNS servers that the recovery's DHCP client got.
-vendor_internal_prop(vendor_net_prop)
