@@ -150,7 +150,6 @@ CoolingDevice Thermal::readFan() {
 
 void Thermal::poll() {
     std::vector<ThrottlingSeverity> last(sensors_.size(), ThrottlingSeverity::NONE);
-    float limit = readTempLimit();
     std::unique_lock<std::mutex> lock(mutex_);
 
     while (!stop_cv_.wait_for(lock, kPollInterval, [this] { return stop_; })) {
@@ -160,8 +159,6 @@ void Thermal::poll() {
 
         int value;
         bool now_throttled = readInt(throttled_path_, &value) && value;
-        float now_limit = readTempLimit();
-        bool limit_changed = !(now_limit == limit || (std::isnan(now_limit) && std::isnan(limit)));
 
         CoolingDevice fan = readFan();
         std::vector<std::shared_ptr<ndk::ICInterface>> dead;
@@ -171,20 +168,10 @@ void Thermal::poll() {
             Temperature temperature = readTemperature(sensor, now_throttled);
 
             for (const auto& r : thermal) {
+                if (temperature.throttlingStatus == last[i]) break;
                 if (r.type && *r.type != sensor.type) continue;
 
-                ScopedAStatus status = ScopedAStatus::ok();
-
-                if (temperature.throttlingStatus != last[i]) {
-                    status = r.callback->notifyThrottling(temperature);
-                }
-
-                if (status.isOk() && limit_changed && sensor.type == TemperatureType::GPU) {
-                    status = r.callback->notifyThresholdChanged(
-                            threshold(sensor.name, sensor.type, now_limit, critical_));
-                }
-
-                if (status.getStatus() == STATUS_DEAD_OBJECT) {
+                if (r.callback->notifyThrottling(temperature).getStatus() == STATUS_DEAD_OBJECT) {
                     dead.push_back(r.callback);
                 }
             }
@@ -200,7 +187,6 @@ void Thermal::poll() {
             }
         }
 
-        limit = now_limit;
         fan_value_ = fan.value;
 
         lock.lock();
